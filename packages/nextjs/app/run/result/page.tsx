@@ -555,6 +555,7 @@ function RunResultContent() {
             initialMessages={initialChatMessage ? [initialChatMessage] : undefined}
             onAcceptFormatSuggestion={handleCreateVariant}
             creatingVariant={creatingVariant}
+            variantId={activeVariantId ?? undefined}
           />
         )}
 

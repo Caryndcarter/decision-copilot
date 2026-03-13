@@ -845,6 +845,7 @@ export function ChatContent() {
                     }
                     onAcceptFormatSuggestion={result.status === "complete" ? handleCreateVariant : undefined}
                     creatingVariant={creatingVariant}
+                    variantId={activeVariantId ?? undefined}
                   />
                 </div>
               </div>

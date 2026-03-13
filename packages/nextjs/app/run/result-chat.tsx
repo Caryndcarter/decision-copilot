@@ -56,9 +56,11 @@ export interface ResultChatProps {
   onAcceptFormatSuggestion?: (formatInstruction: string) => void;
   /** Whether a variant is currently being created */
   creatingVariant?: boolean;
+  /** When viewing a variant, pass its ID so the LLM sees variant content */
+  variantId?: string;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false }: ResultChatProps) {
+export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId }: ResultChatProps) {
   // Track which suggestions have been accepted to prevent duplicate creation
   const [acceptedSuggestions, setAcceptedSuggestions] = useState<Set<string>>(new Set());
 
@@ -111,6 +113,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
         newMessage: string;
         clarification_questions?: LensQuestion[];
         clarification_answers?: ClarificationAnswersMap;
+        variant_id?: string;
       } = {
         run_id: runId,
         messages: messages,
@@ -119,6 +122,9 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
       if (clarificationContext?.questions?.length && clarificationContext.answers && Object.keys(clarificationContext.answers).length > 0) {
         body.clarification_questions = clarificationContext.questions;
         body.clarification_answers = clarificationContext.answers;
+      }
+      if (variantId) {
+        body.variant_id = variantId;
       }
       const res = await fetch("/api/decision/run/chat", {
         method: "POST",

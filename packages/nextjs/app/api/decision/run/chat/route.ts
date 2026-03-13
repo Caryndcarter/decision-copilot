@@ -57,6 +57,13 @@ function buildRunContext(
     if (result.decision_brief.next_steps?.length) {
       parts.push("Next steps: " + result.decision_brief.next_steps.join("; "));
     }
+    // Include custom sections (from variants or format changes)
+    if (result.decision_brief.custom_sections?.length) {
+      for (const section of result.decision_brief.custom_sections) {
+        parts.push(`\n### ${section.heading}`);
+        parts.push(section.content);
+      }
+    }
   }
 
   const questions = clarificationOverride?.questions ?? result.clarification_questions ?? [];
@@ -113,12 +120,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       newMessage,
       clarification_questions,
       clarification_answers,
+      variant_id,
     } = body as {
       run_id?: string;
       messages?: { role: "user" | "assistant"; content: string }[];
       newMessage?: string;
       clarification_questions?: LensQuestion[];
       clarification_answers?: Record<string, string | number | boolean>;
+      variant_id?: string;
     };
 
     if (!run_id?.trim()) {
@@ -133,11 +142,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Run not found" }, { status: 404 });
     }
 
+    // If viewing a variant, use its lens_outputs and decision_brief for context
+    let contextRun = run;
+    if (variant_id?.trim()) {
+      const variant = run.variants?.find((v) => v.variant_id === variant_id.trim());
+      if (variant) {
+        contextRun = {
+          ...run,
+          lens_outputs: variant.lens_outputs,
+          decision_brief: variant.decision_brief,
+        };
+      }
+    }
+
     const clarificationOverride =
       clarification_questions?.length && clarification_answers && Object.keys(clarification_answers).length > 0
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
-    const context = buildRunContext(run, clarificationOverride);
+    const context = buildRunContext(contextRun, clarificationOverride);
 
     // Allow format suggestions only when run is complete
     const formatSuggestionInstruction = run.status === "complete"
