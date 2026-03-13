@@ -425,9 +425,11 @@ export interface ResultContentProps {
   className?: string;
   /** When provided, lens sections show Edit and can be updated (saved to DB) */
   onRunUpdate?: (updated: DecisionRunResult) => void;
+  /** When editing a variant, pass its ID so edits are saved to the variant */
+  variantId?: string;
 }
 
-export function ResultContent({ result, className = "", onRunUpdate }: ResultContentProps) {
+export function ResultContent({ result, className = "", onRunUpdate, variantId }: ResultContentProps) {
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [draftBlindSpots, setDraftBlindSpots] = useState<BlindSpot[]>([]);
   const [draftTradeoffs, setDraftTradeoffs] = useState<Tradeoff[]>([]);
@@ -538,6 +540,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
           type: "update_brief",
           run_id: result.run_id,
           decision_brief: { ...result.decision_brief, ...updates },
+          ...(variantId && { variant_id: variantId }),
         }),
       });
       const data = await res.json();
@@ -577,6 +580,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
       recommendation,
       key_considerations: keyConsiderations,
       next_steps: nextSteps,
+      custom_sections: briefDraft.custom_sections,
     });
   }
 
@@ -1033,11 +1037,39 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
                   />
                   </div>
                 </div>
-                {/* Custom sections from variants */}
+                {/* Custom sections from variants - editable */}
                 {briefDraft.custom_sections?.map((section, i) => (
                   <div key={i} className="mt-4 border-t border-sky-200 pt-4">
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{section.heading}</h3>
-                    <div className="mt-2 text-slate-700 whitespace-pre-wrap">{section.content}</div>
+                    <ClarificationAnswerEditor
+                      editorKey={`brief.custom_section_heading_${i}`}
+                      value={section.heading}
+                      onChange={(v) => {
+                        setBriefDraft((b) => {
+                          if (!b || !b.custom_sections) return b;
+                          const updated = [...b.custom_sections];
+                          updated[i] = { ...updated[i], heading: v };
+                          return { ...b, custom_sections: updated };
+                        });
+                        persistBrief();
+                      }}
+                      variant="inline"
+                      className="text-sm font-semibold uppercase tracking-wide text-slate-600"
+                    />
+                    <ClarificationAnswerEditor
+                      editorKey={`brief.custom_section_content_${i}`}
+                      value={section.content}
+                      onChange={(v) => {
+                        setBriefDraft((b) => {
+                          if (!b || !b.custom_sections) return b;
+                          const updated = [...b.custom_sections];
+                          updated[i] = { ...updated[i], content: v };
+                          return { ...b, custom_sections: updated };
+                        });
+                        persistBrief();
+                      }}
+                      variant="inline"
+                      className="mt-2 text-slate-700"
+                    />
                   </div>
                 ))}
                 {briefError && <p className="mt-2 text-sm text-red-600">{briefError}</p>}

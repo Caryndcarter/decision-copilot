@@ -766,6 +766,7 @@ export function ChatContent() {
                   lens_outputs: activeVariant.lens_outputs,
                   decision_brief: activeVariant.decision_brief,
                 }}
+                variantId={activeVariant.variant_id}
                 onRunUpdate={(updated) => {
                   setResult(updated);
                   if (typeof window !== "undefined") {

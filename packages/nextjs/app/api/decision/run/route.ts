@@ -48,6 +48,8 @@ interface UpdateBriefRequest {
   type: "update_brief";
   run_id: string;
   decision_brief: Partial<DecisionBrief>;
+  /** When provided, update this variant's brief instead of the base brief */
+  variant_id?: string;
 }
 
 interface RerunPostureRequest {
@@ -395,6 +397,29 @@ async function handleUpdateBrief(req: UpdateBriefRequest): Promise<NextResponse>
     return NextResponse.json({ error: "Run not found" }, { status: 404 });
   }
 
+  // If variant_id provided, update that variant's brief
+  if (req.variant_id?.trim()) {
+    const variantIdx = existingRun.variants?.findIndex((v) => v.variant_id === req.variant_id);
+    if (variantIdx === undefined || variantIdx < 0 || !existingRun.variants) {
+      return NextResponse.json({ error: "Variant not found" }, { status: 404 });
+    }
+    const variant = existingRun.variants[variantIdx];
+    const current = variant.decision_brief;
+    variant.decision_brief = {
+      title: req.decision_brief.title ?? current.title,
+      generated_at: req.decision_brief.generated_at ?? current.generated_at,
+      summary: req.decision_brief.summary ?? current.summary,
+      recommendation: req.decision_brief.recommendation ?? current.recommendation,
+      key_considerations: req.decision_brief.key_considerations ?? current.key_considerations,
+      next_steps: req.decision_brief.next_steps ?? current.next_steps,
+      custom_sections: req.decision_brief.custom_sections ?? current.custom_sections,
+    };
+    existingRun.variants[variantIdx] = variant;
+    await replaceRun(req.run_id.trim(), existingRun);
+    return NextResponse.json(existingRun);
+  }
+
+  // Update base brief
   const current = existingRun.decision_brief;
   if (!current) {
     return NextResponse.json(
@@ -410,6 +435,7 @@ async function handleUpdateBrief(req: UpdateBriefRequest): Promise<NextResponse>
     recommendation: req.decision_brief.recommendation ?? current.recommendation,
     key_considerations: req.decision_brief.key_considerations ?? current.key_considerations,
     next_steps: req.decision_brief.next_steps ?? current.next_steps,
+    custom_sections: req.decision_brief.custom_sections ?? current.custom_sections,
   };
   await replaceRun(req.run_id.trim(), existingRun);
 

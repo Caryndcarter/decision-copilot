@@ -526,6 +526,7 @@ function RunResultContent() {
               lens_outputs: activeVariant.lens_outputs,
               decision_brief: activeVariant.decision_brief,
             }}
+            variantId={activeVariant.variant_id}
             onRunUpdate={handleUpdatedResult}
           />
         ) : (
