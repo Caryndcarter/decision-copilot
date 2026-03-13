@@ -325,6 +325,7 @@ export function ChatContent() {
   const [canSwitchProvider, setCanSwitchProvider] = useState(false);
   // Variant creation state
   const [creatingVariant, setCreatingVariant] = useState(false);
+  const [variantCreated, setVariantCreated] = useState<string | null>(null); // variant label
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -396,14 +397,31 @@ export function ChatContent() {
       .catch(() => setOtherRuns([]));
   }, [result?.decision_id, result?.run_id]);
 
-  // Persist questions (and answers after submit) for the right panel; restore from sessionStorage when returning to chat (e.g. from single-page result)
+  // Persist questions (and answers after submit) for the right panel; restore from sessionStorage or run data when returning to chat
   useEffect(() => {
     if (!result) return;
-    const hasQuestions = result.clarification_questions && result.clarification_questions.length > 0;
-    if (hasQuestions) {
-      setLastClarificationQuestions(result.clarification_questions);
+
+    const questions = result.clarification_questions ?? [];
+    const hasPendingClarification = result.clarification_needed && questions.length > 0;
+
+    if (hasPendingClarification) {
+      // Still awaiting clarification - show questions without answers
+      setLastClarificationQuestions(questions);
+      prevRunIdRef.current = result.run_id;
+    } else if (questions.length > 0 && result.clarifications?.length) {
+      // Clarification was submitted - restore questions and answers from run data
+      const lastClar = result.clarifications[result.clarifications.length - 1];
+      if (lastClar?.answers?.length) {
+        const answersMap: ClarificationAnswersMap = {};
+        lastClar.answers.forEach((a) => {
+          answersMap[questionKey({ lens: a.lens, question_id: a.question_id })] = a.answer;
+        });
+        setLastClarificationQuestions(questions);
+        setLastClarificationAnswers(answersMap);
+      }
       prevRunIdRef.current = result.run_id;
     } else {
+      // Try sessionStorage snapshot as fallback
       if (prevRunIdRef.current !== result.run_id) {
         prevRunIdRef.current = result.run_id;
       }
@@ -543,6 +561,9 @@ export function ChatContent() {
       if (typeof window !== "undefined") {
         sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
       }
+      // Show success feedback
+      const newVariant = updated.variants?.find((v) => v.variant_id === data.variant_id);
+      setVariantCreated(newVariant?.label ?? "New variant");
     } catch (err) {
       console.error("Failed to create variant:", err);
     } finally {
@@ -691,6 +712,24 @@ export function ChatContent() {
         </div>
       )}
       <div className="mx-auto max-w-7xl px-6 py-8">
+        {/* Variant switcher - persistent when variants exist */}
+        {result.variants && result.variants.length > 0 && (
+          <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Analysis versions</h3>
+            <p className="mt-1 text-sm text-slate-600">
+              You have {result.variants.length} alternate version{result.variants.length > 1 ? "s" : ""} of this analysis.
+            </p>
+            <div className="mt-3">
+              <Link
+                href={`/run/result?run_id=${result.run_id}`}
+                className="inline-flex items-center rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+              >
+                View & switch versions →
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Left: analysis only. Right: one chat-like section (clarification + open-ended chat). */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
           <div className="min-w-0">
@@ -736,7 +775,22 @@ export function ChatContent() {
                   />
                 ) : null}
 
-                <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-4" : ""}>
+                {/* Variant created success message */}
+                {variantCreated && (
+                  <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="text-sm font-medium text-emerald-800">
+                      Variant created: {variantCreated}
+                    </p>
+                    <Link
+                      href={`/run/result?run_id=${result.run_id}`}
+                      className="mt-2 inline-block text-sm text-emerald-700 underline hover:text-emerald-800"
+                    >
+                      View on result page →
+                    </Link>
+                  </div>
+                )}
+
+                <div className={hasPendingQuestions || hasAnsweredSnapshot || variantCreated ? "border-t border-slate-200 pt-4" : ""}>
                   <ResultChat
                     runId={result.run_id}
                     hideHeader
