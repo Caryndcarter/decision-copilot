@@ -1044,13 +1044,11 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId }
                       editorKey={`brief.custom_section_heading_${i}`}
                       value={section.heading}
                       onChange={(v) => {
-                        setBriefDraft((b) => {
-                          if (!b || !b.custom_sections) return b;
-                          const updated = [...b.custom_sections];
-                          updated[i] = { ...updated[i], heading: v };
-                          return { ...b, custom_sections: updated };
-                        });
-                        persistBrief();
+                        const updatedSections = [...(briefDraft.custom_sections ?? [])];
+                        updatedSections[i] = { ...updatedSections[i], heading: v };
+                        setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
+                        // Pass updated sections directly to avoid state race condition
+                        saveBrief({ custom_sections: updatedSections });
                       }}
                       variant="inline"
                       className="text-sm font-semibold uppercase tracking-wide text-slate-600"
@@ -1059,13 +1057,11 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId }
                       editorKey={`brief.custom_section_content_${i}`}
                       value={section.content}
                       onChange={(v) => {
-                        setBriefDraft((b) => {
-                          if (!b || !b.custom_sections) return b;
-                          const updated = [...b.custom_sections];
-                          updated[i] = { ...updated[i], content: v };
-                          return { ...b, custom_sections: updated };
-                        });
-                        persistBrief();
+                        const updatedSections = [...(briefDraft.custom_sections ?? [])];
+                        updatedSections[i] = { ...updatedSections[i], content: v };
+                        setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
+                        // Pass updated sections directly to avoid state race condition
+                        saveBrief({ custom_sections: updatedSections });
                       }}
                       variant="inline"
                       className="mt-2 text-slate-700"
