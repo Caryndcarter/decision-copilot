@@ -73,6 +73,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const lensOutputs = await runLensesForVariant(run, provider);
 
     // Run brief synthesis with format instruction
+    console.log("[Variant] Creating variant with format instruction:", format_instruction.trim());
     const brief = await runBriefSynthesis(
       run.intake,
       lensOutputs,
@@ -80,6 +81,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       provider,
       format_instruction.trim()
     );
+    console.log("[Variant] Brief custom_sections:", brief.custom_sections);
 
     // Create the variant
     const variant: RunVariant = {

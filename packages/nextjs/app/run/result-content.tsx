@@ -1033,6 +1033,13 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
                   />
                   </div>
                 </div>
+                {/* Custom sections from variants */}
+                {briefDraft.custom_sections?.map((section, i) => (
+                  <div key={i} className="mt-4 border-t border-sky-200 pt-4">
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{section.heading}</h3>
+                    <div className="mt-2 text-slate-700 whitespace-pre-wrap">{section.content}</div>
+                  </div>
+                ))}
                 {briefError && <p className="mt-2 text-sm text-red-600">{briefError}</p>}
               </>
             ) : (
