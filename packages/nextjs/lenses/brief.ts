@@ -57,7 +57,7 @@ const BRIEF_OUTPUT_SCHEMA = {
       description: "Additional sections requested via format instruction (only include when format_instruction is provided)",
     },
   },
-  required: ["title", "summary", "recommendation", "key_considerations", "next_steps"],
+  required: ["title", "summary", "recommendation", "key_considerations", "next_steps", "custom_sections"],
   additionalProperties: false,
 } as const;
 

@@ -323,6 +323,8 @@ export function ChatContent() {
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const [canSwitchProvider, setCanSwitchProvider] = useState(false);
+  // Variant creation state
+  const [creatingVariant, setCreatingVariant] = useState(false);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -520,6 +522,34 @@ export function ChatContent() {
     }
   }
 
+  // Handle variant creation from chat suggestion
+  async function handleCreateVariant(formatInstruction: string) {
+    if (!result?.run_id || creatingVariant) return;
+    setCreatingVariant(true);
+    try {
+      const res = await fetch("/api/decision/run/variant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: result.run_id, format_instruction: formatInstruction }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        console.error("Failed to create variant:", data.error);
+        return;
+      }
+      // Update result with new variant
+      const updated = data.run as DecisionRunResult;
+      setResult(updated);
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
+      }
+    } catch (err) {
+      console.error("Failed to create variant:", err);
+    } finally {
+      setCreatingVariant(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-slate-50">
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
@@ -708,15 +738,17 @@ export function ChatContent() {
 
                 <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-4" : ""}>
                   <ResultChat
-                  runId={result.run_id}
-                  hideHeader
-                  initialMessages={result.chat_messages}
-                  clarificationContext={
-                    lastClarificationQuestions?.length && lastClarificationAnswers && Object.keys(lastClarificationAnswers).length > 0
-                      ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
-                      : undefined
-                  }
-                />
+                    runId={result.run_id}
+                    hideHeader
+                    initialMessages={result.chat_messages}
+                    clarificationContext={
+                      lastClarificationQuestions?.length && lastClarificationAnswers && Object.keys(lastClarificationAnswers).length > 0
+                        ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
+                        : undefined
+                    }
+                    onAcceptFormatSuggestion={result.status === "complete" ? handleCreateVariant : undefined}
+                    creatingVariant={creatingVariant}
+                  />
                 </div>
               </div>
             </div>

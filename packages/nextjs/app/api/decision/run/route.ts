@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
+
+// Extend timeout for LLM-heavy operations (lenses + brief synthesis)
+export const maxDuration = 60; // seconds
 import type {
   DecisionIntake,
   Clarification,
@@ -329,13 +332,23 @@ async function handleClarification(req: ClarificationRequest): Promise<NextRespo
   const provider = existingRun.llm_provider ?? "openai";
 
   // Run full analysis with clarification (refined version)
-  const lens_outputs = await runLenses(existingRun.intake, existingRun.clarifications, provider);
-  const decision_brief = await synthesizeBrief(
-    existingRun.intake,
-    lens_outputs,
-    existingRun.clarifications,
-    provider
-  );
+  let lens_outputs: LensOutput[];
+  let decision_brief: DecisionBrief;
+  try {
+    console.log("[Clarification] Running lenses with provider:", provider);
+    lens_outputs = await runLenses(existingRun.intake, existingRun.clarifications, provider);
+    console.log("[Clarification] Lenses complete, running brief synthesis");
+    decision_brief = await synthesizeBrief(
+      existingRun.intake,
+      lens_outputs,
+      existingRun.clarifications,
+      provider
+    );
+    console.log("[Clarification] Brief synthesis complete");
+  } catch (err) {
+    console.error("[Clarification] Error during analysis:", err);
+    throw err;
+  }
 
   existingRun.lens_outputs = lens_outputs;
   existingRun.decision_brief = decision_brief;
