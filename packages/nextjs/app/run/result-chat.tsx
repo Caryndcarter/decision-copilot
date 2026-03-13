@@ -59,6 +59,9 @@ export interface ResultChatProps {
 }
 
 export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false }: ResultChatProps) {
+  // Track which suggestions have been accepted to prevent duplicate creation
+  const [acceptedSuggestions, setAcceptedSuggestions] = useState<Set<string>>(new Set());
+
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const stored = getStoredChat(runId);
     if (stored?.length) return stored;
@@ -195,11 +198,14 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
                           <div className="flex-1">
                             <p className="text-sm font-medium text-amber-800">Suggested format change</p>
                             <p className="mt-1 text-sm text-amber-700">{suggestion}</p>
-                            {onAcceptFormatSuggestion && (
+                            {onAcceptFormatSuggestion && !acceptedSuggestions.has(suggestion) && (
                               <div className="mt-3 flex gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => onAcceptFormatSuggestion(suggestion)}
+                                  onClick={() => {
+                                    setAcceptedSuggestions((prev) => new Set(prev).add(suggestion));
+                                    onAcceptFormatSuggestion(suggestion);
+                                  }}
                                   disabled={creatingVariant}
                                   className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
                                 >
@@ -212,6 +218,11 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
                                   No thanks
                                 </button>
                               </div>
+                            )}
+                            {acceptedSuggestions.has(suggestion) && (
+                              <p className="mt-2 text-xs font-medium text-green-700">
+                                Version created — use the switcher above to view it
+                              </p>
                             )}
                           </div>
                         </div>
