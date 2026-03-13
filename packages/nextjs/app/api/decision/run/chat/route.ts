@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRun, replaceRun } from "@/lib/db/runs";
 import { getClient } from "@/llm";
-import type { DecisionRunResult, LensQuestion } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, DecisionBrief } from "@/types/decision";
 
 /** Optional override so chat can use current questions/answers (e.g. sidebar edits only in sessionStorage) */
 interface ClarificationContextOverride {
@@ -121,6 +121,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clarification_questions,
       clarification_answers,
       variant_id,
+      decision_brief_override,
     } = body as {
       run_id?: string;
       messages?: { role: "user" | "assistant"; content: string }[];
@@ -128,6 +129,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clarification_questions?: LensQuestion[];
       clarification_answers?: Record<string, string | number | boolean>;
       variant_id?: string;
+      /** Client can pass current brief to ensure LLM sees latest edits (not just DB state) */
+      decision_brief_override?: DecisionBrief;
     };
 
     if (!run_id?.trim()) {
@@ -153,6 +156,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           decision_brief: variant.decision_brief,
         };
       }
+    }
+
+    // If client passed a brief override (with latest edits), use it
+    if (decision_brief_override) {
+      contextRun = {
+        ...contextRun,
+        decision_brief: decision_brief_override,
+      };
     }
 
     const clarificationOverride =

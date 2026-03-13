@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { DecisionRunResult, LensQuestion, Posture } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, Posture, DecisionBrief } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
 import { ResultChat } from "../result-chat";
@@ -327,6 +327,8 @@ export function ChatContent() {
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [variantCreated, setVariantCreated] = useState<string | null>(null); // variant label
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
+  // Track current brief (including unsaved edits) for chat context
+  const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -773,6 +775,7 @@ export function ChatContent() {
                     sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
                   }
                 }}
+                onBriefChange={setCurrentBrief}
               />
             ) : (
               <ResultContent
@@ -783,6 +786,7 @@ export function ChatContent() {
                     sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
                   }
                 }}
+                onBriefChange={setCurrentBrief}
               />
             )}
           </div>
@@ -846,6 +850,7 @@ export function ChatContent() {
                     onAcceptFormatSuggestion={result.status === "complete" ? handleCreateVariant : undefined}
                     creatingVariant={creatingVariant}
                     variantId={activeVariantId ?? undefined}
+                    decisionBrief={currentBrief ?? undefined}
                   />
                 </div>
               </div>

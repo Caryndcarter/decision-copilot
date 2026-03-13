@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { LensQuestion } from "@/types/decision";
+import type { LensQuestion, DecisionBrief } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 
 export interface ChatMessage {
@@ -58,9 +58,11 @@ export interface ResultChatProps {
   creatingVariant?: boolean;
   /** When viewing a variant, pass its ID so the LLM sees variant content */
   variantId?: string;
+  /** Current decision brief (with latest edits) so LLM sees unsaved changes */
+  decisionBrief?: DecisionBrief;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId }: ResultChatProps) {
+export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId, decisionBrief }: ResultChatProps) {
   // Track which suggestions have been accepted to prevent duplicate creation
   const [acceptedSuggestions, setAcceptedSuggestions] = useState<Set<string>>(new Set());
 
@@ -114,6 +116,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
         clarification_questions?: LensQuestion[];
         clarification_answers?: ClarificationAnswersMap;
         variant_id?: string;
+        decision_brief_override?: DecisionBrief;
       } = {
         run_id: runId,
         messages: messages,
@@ -125,6 +128,9 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
       }
       if (variantId) {
         body.variant_id = variantId;
+      }
+      if (decisionBrief) {
+        body.decision_brief_override = decisionBrief;
       }
       const res = await fetch("/api/decision/run/chat", {
         method: "POST",

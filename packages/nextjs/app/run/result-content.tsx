@@ -427,9 +427,11 @@ export interface ResultContentProps {
   onRunUpdate?: (updated: DecisionRunResult) => void;
   /** When editing a variant, pass its ID so edits are saved to the variant */
   variantId?: string;
+  /** Called when brief draft changes (so parent can pass to chat for LLM context) */
+  onBriefChange?: (brief: DecisionBrief) => void;
 }
 
-export function ResultContent({ result, className = "", onRunUpdate, variantId }: ResultContentProps) {
+export function ResultContent({ result, className = "", onRunUpdate, variantId, onBriefChange }: ResultContentProps) {
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [draftBlindSpots, setDraftBlindSpots] = useState<BlindSpot[]>([]);
   const [draftTradeoffs, setDraftTradeoffs] = useState<Tradeoff[]>([]);
@@ -527,6 +529,13 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId }
   useEffect(() => {
     if (result.decision_brief) setBriefDraft({ ...result.decision_brief });
   }, [result.decision_brief]);
+
+  // Notify parent of brief changes so chat can use latest content
+  useEffect(() => {
+    if (briefDraft && onBriefChange) {
+      onBriefChange(briefDraft);
+    }
+  }, [briefDraft, onBriefChange]);
 
   async function saveBrief(updates: Partial<DecisionBrief>) {
     if (!onRunUpdate || !result.decision_brief) return;
