@@ -3,9 +3,10 @@
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { DecisionRunResult, Posture } from "@/types/decision";
+import type { DecisionRunResult, Posture, RunVariant } from "@/types/decision";
 import { ResultContent } from "../result-content";
 import { ClarificationForm } from "../clarification-form";
+import { ResultChat } from "../result-chat";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 
@@ -122,6 +123,11 @@ function RunResultContent() {
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const [canSwitchProvider, setCanSwitchProvider] = useState(false);
+  // Variant state
+  const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
+  const [creatingVariant, setCreatingVariant] = useState(false);
+  const [initialChatMessage, setInitialChatMessage] = useState<{ role: "assistant"; content: string } | null>(null);
+  const [reflectCalled, setReflectCalled] = useState(false);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -194,6 +200,41 @@ function RunResultContent() {
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
+  // Call reflect endpoint when run is complete to get potential format suggestions
+  useEffect(() => {
+    if (!result?.run_id || result.status !== "complete" || reflectCalled) return;
+    // Don't call reflect if variants already exist
+    if (result.variants?.length) return;
+
+    setReflectCalled(true);
+    fetch("/api/decision/run/reflect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_id: result.run_id }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.suggestion) {
+          // Format as a suggestion message the LLM would send
+          setInitialChatMessage({
+            role: "assistant",
+            content: `I've reviewed your analysis and have a suggestion:\n\n[SUGGEST_FORMAT: ${data.suggestion}]`,
+          });
+        }
+      })
+      .catch(() => {
+        // Silently fail - reflect is optional
+      });
+  }, [result?.run_id, result?.status, result?.variants?.length, reflectCalled]);
+
+  // Reset reflect state when run changes
+  useEffect(() => {
+    setReflectCalled(false);
+    setInitialChatMessage(null);
+    setActiveVariantId(null);
+  }, [result?.run_id]);
+
   const handleUpdatedResult = (updated: DecisionRunResult) => {
     setResult(updated);
     setRawJson(JSON.stringify(updated, null, 2));
@@ -201,6 +242,37 @@ function RunResultContent() {
       sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
     }
   };
+
+  // Handle variant creation from chat suggestion
+  async function handleCreateVariant(formatInstruction: string) {
+    if (!result?.run_id || creatingVariant) return;
+    setCreatingVariant(true);
+    try {
+      const res = await fetch("/api/decision/run/variant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: result.run_id, format_instruction: formatInstruction }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        console.error("Failed to create variant:", data.error);
+        return;
+      }
+      // Update result with new variant
+      handleUpdatedResult(data.run as DecisionRunResult);
+      // Switch to the new variant
+      setActiveVariantId(data.variant_id);
+    } catch (err) {
+      console.error("Failed to create variant:", err);
+    } finally {
+      setCreatingVariant(false);
+    }
+  }
+
+  // Get the active variant data if viewing a variant
+  const activeVariant = activeVariantId
+    ? result?.variants?.find((v) => v.variant_id === activeVariantId)
+    : null;
 
   if (missing) {
     return (
@@ -247,6 +319,7 @@ function RunResultContent() {
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
 
   async function handleRerunPosture() {
+    if (!result) return;
     if (rerunPosture === "pressure_test" && !rerunLeaningDirection.trim()) {
       setRerunError("Leaning direction is required for Pressure test");
       return;
@@ -406,22 +479,83 @@ function RunResultContent() {
       )}
 
       <div className="mx-auto max-w-3xl px-6 py-8">
-        <ResultContent
-          result={result}
-          onRunUpdate={(updated) => {
-            setResult(updated);
-            setRawJson(JSON.stringify(updated, null, 2));
-            if (typeof window !== "undefined") {
-              sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
-            }
-          }}
-        />
+        {/* Version switcher when variants exist */}
+        {result.variants && result.variants.length > 0 && (
+          <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Analysis versions</h3>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveVariantId(null)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  activeVariantId === null
+                    ? "bg-sky-600 text-white"
+                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Base analysis
+              </button>
+              {result.variants.map((v) => (
+                <button
+                  key={v.variant_id}
+                  type="button"
+                  onClick={() => setActiveVariantId(v.variant_id)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    activeVariantId === v.variant_id
+                      ? "bg-sky-600 text-white"
+                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            {activeVariant && (
+              <p className="mt-2 text-xs text-slate-500">
+                Created {new Date(activeVariant.created_at).toLocaleString()}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Show variant content or base content */}
+        {activeVariant ? (
+          <ResultContent
+            result={{
+              ...result,
+              lens_outputs: activeVariant.lens_outputs,
+              decision_brief: activeVariant.decision_brief,
+            }}
+            onRunUpdate={handleUpdatedResult}
+          />
+        ) : (
+          <ResultContent
+            result={result}
+            onRunUpdate={(updated) => {
+              setResult(updated);
+              setRawJson(JSON.stringify(updated, null, 2));
+              if (typeof window !== "undefined") {
+                sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
+              }
+            }}
+          />
+        )}
 
         {result.clarification_needed &&
           result.clarification_questions &&
           result.clarification_questions.length > 0 && (
             <ClarificationForm result={result} onUpdatedResult={handleUpdatedResult} />
           )}
+
+        {/* Chat with format suggestion support - only show when complete */}
+        {result.status === "complete" && (
+          <ResultChat
+            runId={result.run_id}
+            initialMessages={initialChatMessage ? [initialChatMessage] : undefined}
+            onAcceptFormatSuggestion={handleCreateVariant}
+            creatingVariant={creatingVariant}
+          />
+        )}
 
         <div className="mt-8">
           <button

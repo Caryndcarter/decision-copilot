@@ -160,6 +160,23 @@ export interface DecisionBrief {
   recommendation: string;
   key_considerations: string[];
   next_steps: string[];
+  /** Additional sections added via format variants */
+  custom_sections?: { heading: string; content: string }[];
+}
+
+/** A format variant of the analysis (same decision, different presentation) */
+export interface RunVariant {
+  variant_id: string;
+  /** User-friendly label, e.g. "With Timeline section" */
+  label: string;
+  /** The format instruction that created this variant */
+  format_instruction: string;
+  /** Re-run lens outputs for this variant */
+  lens_outputs: LensOutput[];
+  /** Re-run decision brief with new format */
+  decision_brief: DecisionBrief;
+  /** When this variant was created */
+  created_at: string;
 }
 
 export interface DecisionRunResult {
@@ -187,4 +204,6 @@ export interface DecisionRunResult {
   chat_messages?: { role: "user" | "assistant"; content: string }[];
   /** LLM provider used for this run (lenses, brief, chat). Defaults to openai when missing. */
   llm_provider?: LLMProviderName;
+  /** Format variants of this analysis (same decision, different presentation) */
+  variants?: RunVariant[];
 }

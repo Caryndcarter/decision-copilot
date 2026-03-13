@@ -138,7 +138,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
     const context = buildRunContext(run, clarificationOverride);
-    const systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
+
+    // Allow format suggestions only when run is complete
+    const formatSuggestionInstruction = run.status === "complete"
+      ? `
+
+You may suggest a different format or additional sections for this analysis if you believe it would genuinely help. To suggest a format change, include this exact marker in your response:
+[SUGGEST_FORMAT: <brief description of what you'd add and why>]
+
+Only suggest format changes when they would meaningfully improve the analysis for this specific decision. Most responses should NOT include format suggestions. Examples of valuable additions:
+- Timeline or milestones for time-sensitive decisions
+- Cost breakdown for financial decisions
+- Stakeholder communication plan for decisions affecting many people
+- Risk mitigation playbook for high-risk decisions
+- Comparison matrix for decisions between options`
+      : "";
+
+    const systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.${formatSuggestionInstruction}
 
 ${context}`;
 

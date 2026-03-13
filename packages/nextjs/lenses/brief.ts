@@ -43,6 +43,19 @@ const BRIEF_OUTPUT_SCHEMA = {
       description: "3-7 concrete, actionable next steps the decision-maker can take (required; do not leave empty)",
       minItems: 1,
     },
+    custom_sections: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          heading: { type: "string", description: "Section heading" },
+          content: { type: "string", description: "Section content (can use markdown)" },
+        },
+        required: ["heading", "content"],
+        additionalProperties: false,
+      },
+      description: "Additional sections requested via format instruction (only include when format_instruction is provided)",
+    },
   },
   required: ["title", "summary", "recommendation", "key_considerations", "next_steps"],
   additionalProperties: false,
@@ -111,19 +124,31 @@ function formatClarifications(clarifications: Clarification[]): string {
 export function buildBriefPrompt(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
-  clarifications: Clarification[] = []
+  clarifications: Clarification[] = [],
+  formatInstruction?: string
 ): LLMMessage[] {
   const lensBlock = formatLensOutputs(lensOutputs);
   const clarBlock = formatClarifications(clarifications);
 
-  const systemPrompt = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
+  const baseInstructions = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
 
 Output (all fields required; do not leave any array empty):
 - title: A short, contextual title (e.g. "Recommendation: Proceed with DB switch after staging" or "Exploring database migration options"). Not generic like "Decision brief".
 - summary: 2-4 sentences that synthesize the situation and the key findings for a busy reader.
 - recommendation: One clear sentence on what the decision-maker should do next.
 - key_considerations: 3-7 short items to keep in mind.
-- next_steps: 3-7 concrete, actionable next steps the decision-maker can take (required; always provide at least 3).
+- next_steps: 3-7 concrete, actionable next steps the decision-maker can take (required; always provide at least 3).`;
+
+  const formatInstructionBlock = formatInstruction
+    ? `
+
+IMPORTANT - Format customization requested:
+${formatInstruction}
+
+Add the requested sections as "custom_sections" in your output. Each custom section should have a "heading" and "content" (content can use markdown for lists, bold, etc.). Make these sections substantive and specific to this decision.`
+    : "";
+
+  const systemPrompt = `${baseInstructions}${formatInstructionBlock}
 
 Be specific to this decision. Avoid generic advice. Use the lens analyses and any user follow-up answers.`;
 
@@ -142,7 +167,7 @@ ${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
 ${lensBlock}
 ${clarBlock}
 
-Produce the decision brief (title, summary, recommendation, key_considerations, next_steps).`;
+Produce the decision brief (title, summary, recommendation, key_considerations, next_steps${formatInstruction ? ", custom_sections" : ""}).`;
 
   return [
     { role: "system", content: systemPrompt },
@@ -158,6 +183,7 @@ interface RawBriefOutput {
   next_steps?: string[] | unknown[];
   keyConsiderations?: string[] | unknown[];
   nextSteps?: string[] | unknown[];
+  custom_sections?: Array<{ heading?: string; content?: string }>;
 }
 
 function normalizeStringArray(value: unknown): string[] {
@@ -179,6 +205,15 @@ function parseBriefOutput(parsed: unknown, generated_at: string): DecisionBrief 
     raw.key_considerations ?? raw.keyConsiderations
   );
   const next_steps = normalizeStringArray(raw.next_steps ?? raw.nextSteps);
+
+  // Parse custom sections if present
+  const custom_sections = raw.custom_sections
+    ?.filter((s) => s.heading?.trim() && s.content?.trim())
+    .map((s) => ({
+      heading: s.heading!.trim(),
+      content: s.content!.trim(),
+    }));
+
   return {
     title: raw.title?.trim() || "Decision brief",
     generated_at,
@@ -186,6 +221,7 @@ function parseBriefOutput(parsed: unknown, generated_at: string): DecisionBrief 
     recommendation: raw.recommendation?.trim() || "",
     key_considerations,
     next_steps,
+    ...(custom_sections?.length ? { custom_sections } : {}),
   };
 }
 
@@ -193,14 +229,15 @@ export async function runBriefSynthesis(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
   clarifications: Clarification[] = [],
-  provider: LLMProvider = "openai"
+  provider: LLMProvider = "openai",
+  formatInstruction?: string
 ): Promise<DecisionBrief> {
-  const messages = buildBriefPrompt(intake, lensOutputs, clarifications);
+  const messages = buildBriefPrompt(intake, lensOutputs, clarifications, formatInstruction);
 
   const response = await getClient(provider).run(messages, {
     schema: BRIEF_OUTPUT_SCHEMA,
     temperature: 0.5,
-    maxTokens: 1024,
+    maxTokens: formatInstruction ? 2048 : 1024, // More tokens when custom sections requested
   });
 
   if (!response.parsed) {

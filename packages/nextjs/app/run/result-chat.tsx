@@ -9,6 +9,17 @@ export interface ChatMessage {
   content: string;
 }
 
+/** Parse [SUGGEST_FORMAT: ...] from message content */
+function parseFormatSuggestion(content: string): { suggestion: string | null; textContent: string } {
+  const match = content.match(/\[SUGGEST_FORMAT:\s*([\s\S]+?)\]/);
+  if (match) {
+    const suggestion = match[1].trim();
+    const textContent = content.replace(/\[SUGGEST_FORMAT:\s*[\s\S]+?\]/, "").trim();
+    return { suggestion, textContent };
+  }
+  return { suggestion: null, textContent: content };
+}
+
 const CHAT_STORAGE_PREFIX = "decisionRunChat_";
 
 function getStoredChat(runId: string): ChatMessage[] | null {
@@ -41,9 +52,13 @@ export interface ResultChatProps {
   initialMessages?: ChatMessage[];
   /** Current clarification Q&A so the AI can answer about the questions and the user's (possibly edited) answers */
   clarificationContext?: { questions: LensQuestion[]; answers: ClarificationAnswersMap };
+  /** Called when user accepts a format suggestion */
+  onAcceptFormatSuggestion?: (formatInstruction: string) => void;
+  /** Whether a variant is currently being created */
+  creatingVariant?: boolean;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext }: ResultChatProps) {
+export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false }: ResultChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const stored = getStoredChat(runId);
     if (stored?.length) return stored;
@@ -148,22 +163,64 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
             </p>
           )}
           <div className="space-y-4">
-            {messages.map((m, i) => (
-              <div
-                key={i}
-                className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-              >
+            {messages.map((m, i) => {
+              const { suggestion, textContent } = m.role === "assistant"
+                ? parseFormatSuggestion(m.content)
+                : { suggestion: null, textContent: m.content };
+
+              return (
                 <div
-                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
-                    m.role === "user"
-                      ? "bg-sky-600 text-white"
-                      : "bg-slate-100 text-slate-800"
-                  }`}
+                  key={i}
+                  className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
                 >
-                  <p className="whitespace-pre-wrap">{m.content}</p>
+                  <div className="max-w-[85%] space-y-2">
+                    {/* Main message content */}
+                    {textContent && (
+                      <div
+                        className={`rounded-lg px-3 py-2 text-sm ${
+                          m.role === "user"
+                            ? "bg-sky-600 text-white"
+                            : "bg-slate-100 text-slate-800"
+                        }`}
+                      >
+                        <p className="whitespace-pre-wrap">{textContent}</p>
+                      </div>
+                    )}
+
+                    {/* Format suggestion card */}
+                    {suggestion && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                        <div className="flex items-start gap-2">
+                          <span className="text-amber-600" aria-hidden>💡</span>
+                          <div className="flex-1">
+                            <p className="text-sm font-medium text-amber-800">Suggested format change</p>
+                            <p className="mt-1 text-sm text-amber-700">{suggestion}</p>
+                            {onAcceptFormatSuggestion && (
+                              <div className="mt-3 flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => onAcceptFormatSuggestion(suggestion)}
+                                  disabled={creatingVariant}
+                                  className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                                >
+                                  {creatingVariant ? "Creating..." : "Create this version"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                                >
+                                  No thanks
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           {loading && (
             <div className="mt-4 flex justify-start">
