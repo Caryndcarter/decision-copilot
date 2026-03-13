@@ -323,9 +323,10 @@ export function ChatContent() {
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const [canSwitchProvider, setCanSwitchProvider] = useState(false);
-  // Variant creation state
+  // Variant state
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [variantCreated, setVariantCreated] = useState<string | null>(null); // variant label
+  const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -503,6 +504,9 @@ export function ChatContent() {
   const hasCurrent = result && runsList.some((r) => r.run_id === result.run_id);
   const runsForDropdown = hasCurrent ? runsList : result ? [result, ...runsList] : runsList;
   const currentRunLabel = runLabel(result);
+  const activeVariant = activeVariantId
+    ? result.variants?.find((v) => v.variant_id === activeVariantId)
+    : null;
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
 
@@ -561,9 +565,10 @@ export function ChatContent() {
       if (typeof window !== "undefined") {
         sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
       }
-      // Show success feedback
+      // Show success feedback and switch to the new variant
       const newVariant = updated.variants?.find((v) => v.variant_id === data.variant_id);
       setVariantCreated(newVariant?.label ?? "New variant");
+      setActiveVariantId(data.variant_id);
     } catch (err) {
       console.error("Failed to create variant:", err);
     } finally {
@@ -712,36 +717,73 @@ export function ChatContent() {
         </div>
       )}
       <div className="mx-auto max-w-7xl px-6 py-8">
-        {/* Variant switcher - persistent when variants exist */}
+        {/* Variant switcher - inline buttons when variants exist */}
         {result.variants && result.variants.length > 0 && (
           <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Analysis versions</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              You have {result.variants.length} alternate version{result.variants.length > 1 ? "s" : ""} of this analysis.
-            </p>
-            <div className="mt-3">
-              <Link
-                href={`/run/result?run_id=${result.run_id}`}
-                className="inline-flex items-center rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveVariantId(null)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  activeVariantId === null
+                    ? "bg-sky-600 text-white"
+                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
               >
-                View & switch versions →
-              </Link>
+                Base analysis
+              </button>
+              {result.variants.map((v) => (
+                <button
+                  key={v.variant_id}
+                  type="button"
+                  onClick={() => setActiveVariantId(v.variant_id)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    activeVariantId === v.variant_id
+                      ? "bg-sky-600 text-white"
+                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
             </div>
+            {activeVariant && (
+              <p className="mt-2 text-xs text-slate-500">
+                Viewing variant created {new Date(activeVariant.created_at).toLocaleString()}
+              </p>
+            )}
           </div>
         )}
 
         {/* Left: analysis only. Right: one chat-like section (clarification + open-ended chat). */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
           <div className="min-w-0">
-            <ResultContent
-              result={result}
-              onRunUpdate={(updated) => {
-                setResult(updated);
-                if (typeof window !== "undefined") {
-                  sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
-                }
-              }}
-            />
+            {activeVariant ? (
+              <ResultContent
+                result={{
+                  ...result,
+                  lens_outputs: activeVariant.lens_outputs,
+                  decision_brief: activeVariant.decision_brief,
+                }}
+                onRunUpdate={(updated) => {
+                  setResult(updated);
+                  if (typeof window !== "undefined") {
+                    sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
+                  }
+                }}
+              />
+            ) : (
+              <ResultContent
+                result={result}
+                onRunUpdate={(updated) => {
+                  setResult(updated);
+                  if (typeof window !== "undefined") {
+                    sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
+                  }
+                }}
+              />
+            )}
           </div>
 
           <aside className="min-w-0 lg:max-w-[380px]">
