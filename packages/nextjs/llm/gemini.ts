@@ -29,6 +29,38 @@ function createError(code: string, message: string, retryable = false): LLMError
   return { code, message, provider: "gemini", retryable };
 }
 
+/**
+ * Gemini's responseSchema is a subset of JSON Schema.
+ * Strip unsupported fields recursively before sending.
+ */
+function sanitizeSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    // Drop fields Gemini doesn't understand
+    if (key === "additionalProperties" || key === "const") continue;
+
+    if (key === "type" && Array.isArray(value)) {
+      // e.g. ["array", "null"] → pick first non-null type
+      const primary = (value as string[]).find((t) => t !== "null") ?? "string";
+      result[key] = primary;
+      continue;
+    }
+
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      result[key] = sanitizeSchema(value as Record<string, unknown>);
+    } else if (Array.isArray(value)) {
+      result[key] = value.map((item) =>
+        item && typeof item === "object" && !Array.isArray(item)
+          ? sanitizeSchema(item as Record<string, unknown>)
+          : item
+      );
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
 function safeJsonParse(str: string): unknown {
   try {
     return JSON.parse(str);
@@ -81,7 +113,7 @@ export async function run(
   // responseSchema additionally enforces the field names and types.
   if (options.schema) {
     generationConfig.responseMimeType = "application/json";
-    generationConfig.responseSchema = options.schema;
+    generationConfig.responseSchema = sanitizeSchema(options.schema as Record<string, unknown>);
   }
 
   const requestBody: Record<string, unknown> = {
