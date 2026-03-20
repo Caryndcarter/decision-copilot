@@ -731,27 +731,32 @@ export function ChatContent() {
                 onRerun={(newRunId) => router.push(`/run/chat?run_id=${newRunId}`)}
               />
             )}
-            {canSynthesize && (
-              <button
-                type="button"
-                onClick={() => synthesis
+            <button
+              type="button"
+              onClick={() => {
+                if (!canSynthesize) return;
+                synthesis
                   ? document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" })
-                  : handleFetchSynthesis()
-                }
-                disabled={synthesisFetching}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:opacity-50"
-              >
-                {synthesisFetching ? (
-                  <>
-                    <svg className="animate-spin h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    Comparing…
-                  </>
-                ) : "Compare AI providers"}
-              </button>
-            )}
+                  : handleFetchSynthesis();
+              }}
+              disabled={synthesisFetching}
+              title={!canSynthesize ? "Run this posture with at least one other AI provider to compare analyses" : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:opacity-50 ${
+                canSynthesize
+                  ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  : "border-slate-200 bg-white text-slate-400 cursor-not-allowed"
+              }`}
+            >
+              {synthesisFetching ? (
+                <>
+                  <svg className="animate-spin h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                  Comparing…
+                </>
+              ) : "Compare AI providers"}
+            </button>
             {synthesisError && (
               <span className="text-xs text-red-600">{synthesisError}</span>
             )}
