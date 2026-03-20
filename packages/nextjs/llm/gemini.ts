@@ -1,0 +1,158 @@
+/**
+ * Google Gemini LLM Provider
+ *
+ * SERVER-ONLY: Do not import from client/UI code.
+ */
+
+import "server-only";
+import type {
+  LLMClient,
+  LLMMessage,
+  LLMRequestOptions,
+  LLMResponse,
+  LLMError,
+} from "./types";
+
+const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const DEFAULT_MODEL = "gemini-1.5-pro";
+const DEFAULT_MAX_TOKENS = 4096;
+
+function getApiKey(): string {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    throw createError("MISSING_API_KEY", "GEMINI_API_KEY environment variable is not set");
+  }
+  return key;
+}
+
+function createError(code: string, message: string, retryable = false): LLMError {
+  return { code, message, provider: "gemini", retryable };
+}
+
+function safeJsonParse(str: string): unknown {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeMessages(prompt: string | LLMMessage[]): {
+  systemInstruction?: { parts: { text: string }[] };
+  contents: { role: "user" | "model"; parts: { text: string }[] }[];
+} {
+  const messages = typeof prompt === "string" ? [{ role: "user" as const, content: prompt }] : prompt;
+
+  const systemMessage = messages.find((m) => m.role === "system");
+  const chatMessages = messages.filter((m) => m.role !== "system");
+
+  return {
+    systemInstruction: systemMessage
+      ? { parts: [{ text: systemMessage.content }] }
+      : undefined,
+    // Gemini uses "model" instead of "assistant"
+    contents: chatMessages.map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    })),
+  };
+}
+
+export async function run(
+  prompt: string | LLMMessage[],
+  options: LLMRequestOptions = {}
+): Promise<LLMResponse> {
+  const apiKey = getApiKey();
+  const model = options.model ?? DEFAULT_MODEL;
+  const { systemInstruction, contents } = normalizeMessages(prompt);
+
+  const generationConfig: Record<string, unknown> = {
+    maxOutputTokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
+    temperature: options.temperature ?? 0.7,
+  };
+
+  // Request JSON output when a schema is provided
+  if (options.schema) {
+    generationConfig.responseMimeType = "application/json";
+  }
+
+  const requestBody: Record<string, unknown> = {
+    contents,
+    generationConfig,
+  };
+
+  if (systemInstruction) {
+    requestBody.systemInstruction = systemInstruction;
+  }
+
+  const url = `${GEMINI_API_BASE}/${model}:generateContent?key=${apiKey}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody),
+  });
+
+  const rawBody = await response.text();
+
+  if (!response.ok) {
+    let message = `Gemini API error: ${response.status}`;
+    if (rawBody?.trim()) {
+      try {
+        const error = JSON.parse(rawBody) as { error?: { message?: string } };
+        message = error?.error?.message ?? message;
+      } catch {
+        message = rawBody.slice(0, 200);
+      }
+    }
+    const retryable = response.status >= 500 || response.status === 429;
+    throw createError(`HTTP_${response.status}`, message, retryable);
+  }
+
+  if (!rawBody?.trim()) {
+    throw createError("EMPTY_RESPONSE", "Gemini returned an empty response", true);
+  }
+
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(rawBody) as Record<string, unknown>;
+  } catch {
+    throw createError("INVALID_JSON", `Gemini response was not valid JSON: ${rawBody.slice(0, 100)}`, true);
+  }
+
+  const candidates = data.candidates as { content?: { parts?: { text?: string }[] }; finishReason?: string }[] | undefined;
+  const candidate = candidates?.[0];
+  const content = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+
+  let parsed: unknown;
+  if (options.schema && content.trim().startsWith("{")) {
+    const obj = safeJsonParse(content.trim());
+    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+      parsed = obj;
+    }
+  }
+
+  const usageMeta = data.usageMetadata as
+    | { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number }
+    | undefined;
+
+  return {
+    content,
+    parsed,
+    usage: usageMeta
+      ? {
+          promptTokens: usageMeta.promptTokenCount ?? 0,
+          completionTokens: usageMeta.candidatesTokenCount ?? 0,
+          totalTokens: usageMeta.totalTokenCount ?? 0,
+        }
+      : undefined,
+    meta: {
+      model,
+      provider: "gemini",
+      finishReason: candidate?.finishReason,
+    },
+  };
+}
+
+// Export a client object matching the LLMClient interface
+export const gemini: LLMClient = { run };
