@@ -60,9 +60,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Run not found" }, { status: 404 });
     }
 
-    if (run.status !== "complete") {
+    if (run.status !== "complete" && run.status !== "pending_brief") {
       return NextResponse.json(
-        { error: "Can only create variants for complete runs" },
+        { error: "Can only create variants when the run is finished (complete or pending brief)" },
         { status: 400 }
       );
     }
@@ -73,23 +73,45 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const lensOutputs = await runLensesForVariant(run, provider);
 
     // Run brief synthesis with format instruction
-    console.log("[Variant] Creating variant with format instruction:", format_instruction.trim());
-    const brief = await runBriefSynthesis(
+    const formatInstructionTrimmed = format_instruction.trim();
+    console.log("[Variant] Creating variant with format instruction:", formatInstructionTrimmed);
+    let brief = await runBriefSynthesis(
       run.intake,
       lensOutputs,
       run.clarifications,
       provider,
-      format_instruction.trim()
+      formatInstructionTrimmed
     );
     console.log("[Variant] Brief custom_sections:", brief.custom_sections);
 
-    // Create the variant
+    // User asked for one thing—keep only one section so we don't show an unwanted timeline etc.
+    if (brief.custom_sections && brief.custom_sections.length > 1) {
+      brief = { ...brief, custom_sections: [brief.custom_sections[0]] };
+    }
+
+    // Ensure at least one custom section so the variant tab never appears empty
+    if (!brief.custom_sections?.length) {
+      brief = {
+        ...brief,
+        custom_sections: [
+          {
+            heading: formatInstructionTrimmed.length > 60 ? formatInstructionTrimmed.slice(0, 60) + "…" : formatInstructionTrimmed,
+            content: "This section is based on your request. The content could not be generated automatically—consider editing the brief to add the details.",
+          },
+        ],
+      };
+    }
+
+    // Create the variant (explicit copy so custom_sections serializes reliably)
     const variant: RunVariant = {
       variant_id: uuid(),
       label: generateVariantLabel(format_instruction.trim()),
       format_instruction: format_instruction.trim(),
       lens_outputs: lensOutputs,
-      decision_brief: brief,
+      decision_brief: {
+        ...brief,
+        custom_sections: [...(brief.custom_sections ?? [])],
+      },
       created_at: new Date().toISOString(),
     };
 

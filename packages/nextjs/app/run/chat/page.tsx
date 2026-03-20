@@ -327,6 +327,10 @@ export function ChatContent() {
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [variantCreated, setVariantCreated] = useState<string | null>(null); // variant label
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
+  const [requestedSuggestion, setRequestedSuggestion] = useState<string | null>(null);
+  const [requestingSuggestion, setRequestingSuggestion] = useState(false);
+  /** True after we created a variant from the "Suggest a variant" block (so we show "Variant created" until Dismiss) */
+  const [createdVariantFromBlock, setCreatedVariantFromBlock] = useState(false);
   // Track current brief (including unsaved edits) for chat context
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
 
@@ -547,9 +551,10 @@ export function ChatContent() {
   }
 
   // Handle variant creation from chat suggestion
-  async function handleCreateVariant(formatInstruction: string) {
+  async function handleCreateVariant(formatInstruction: string, fromSuggestBlock?: boolean) {
     if (!result?.run_id || creatingVariant) return;
     setCreatingVariant(true);
+    if (fromSuggestBlock) setCreatedVariantFromBlock(false);
     try {
       const res = await fetch("/api/decision/run/variant", {
         method: "POST",
@@ -559,6 +564,7 @@ export function ChatContent() {
       const data = await res.json();
       if (!res.ok) {
         console.error("Failed to create variant:", data.error);
+        setCreatingVariant(false);
         return;
       }
       // Update result with new variant
@@ -571,10 +577,41 @@ export function ChatContent() {
       const newVariant = updated.variants?.find((v) => v.variant_id === data.variant_id);
       setVariantCreated(newVariant?.label ?? "New variant");
       setActiveVariantId(data.variant_id);
+      if (fromSuggestBlock) setCreatedVariantFromBlock(true);
     } catch (err) {
       console.error("Failed to create variant:", err);
     } finally {
       setCreatingVariant(false);
+    }
+  }
+
+  // Run is finished when we can suggest variants (complete, pending_brief, or has results and not awaiting clarification)
+  const runIsFinished =
+    result.status === "complete" ||
+    result.status === "pending_brief" ||
+    ((result.lens_outputs?.length ?? 0) > 0 &&
+      !result.clarification_needed &&
+      result.status !== "awaiting_clarification" &&
+      result.status !== "processing_initial" &&
+      result.status !== "processing_clarification");
+
+  async function requestSuggestion() {
+    if (!result?.run_id || !runIsFinished) return;
+    setRequestingSuggestion(true);
+    setRequestedSuggestion(null);
+    try {
+      const res = await fetch("/api/decision/run/reflect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: result.run_id }),
+      });
+      const data = await res.json();
+      if (data.suggestion) setRequestedSuggestion(data.suggestion);
+      else setRequestedSuggestion("");
+    } catch {
+      setRequestedSuggestion("");
+    } finally {
+      setRequestingSuggestion(false);
     }
   }
 
@@ -837,7 +874,83 @@ export function ChatContent() {
                   </div>
                 )}
 
-                <div className={hasPendingQuestions || hasAnsweredSnapshot || variantCreated ? "border-t border-slate-200 pt-4" : ""}>
+                {runIsFinished && (
+                  <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50/80 p-3">
+                    <p className="text-sm text-sky-800">
+                      Ask the AI to suggest an additional view (e.g. timeline, cost breakdown) for this analysis.
+                    </p>
+                    {requestingSuggestion ? (
+                      <div className="mt-2 flex items-center gap-2 rounded-md border border-sky-300 bg-sky-100/80 px-3 py-2.5 text-sm text-sky-800">
+                        <span className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                        <span>Thinking…</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={requestSuggestion}
+                        className="mt-2 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                      >
+                        Suggest a variant
+                      </button>
+                    )}
+                    {requestedSuggestion !== null && requestedSuggestion !== undefined && (
+                      <div className="mt-3 border-t border-sky-200 pt-3">
+                        {requestedSuggestion === "" ? (
+                          <p className="text-sm text-slate-600">The AI didn&apos;t suggest an addition for this analysis.</p>
+                        ) : (
+                          <>
+                            <p className="text-sm font-medium text-slate-700">Suggested addition:</p>
+                            <p className="mt-1 text-sm text-slate-800">{requestedSuggestion}</p>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              {creatingVariant ? (
+                                <div className="inline-flex items-center gap-2 rounded-md border border-sky-300 bg-sky-100/80 px-3 py-2 text-sm text-sky-800">
+                                  <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                                  <span>Creating variant… (can take up to a minute)</span>
+                                </div>
+                              ) : createdVariantFromBlock ? (
+                                <>
+                                  <span className="text-sm font-medium text-green-700">Variant created — use the switcher above to view it.</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRequestedSuggestion(null);
+                                      setCreatedVariantFromBlock(false);
+                                    }}
+                                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Dismiss
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCreateVariant(requestedSuggestion, true)}
+                                    className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                                  >
+                                    Create this variant
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRequestedSuggestion(null);
+                                      setCreatedVariantFromBlock(false);
+                                    }}
+                                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    No thanks
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className={hasPendingQuestions || hasAnsweredSnapshot || variantCreated || runIsFinished ? "border-t border-slate-200 pt-4" : ""}>
                   <ResultChat
                     runId={result.run_id}
                     hideHeader
@@ -847,7 +960,7 @@ export function ChatContent() {
                         ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
                         : undefined
                     }
-                    onAcceptFormatSuggestion={result.status === "complete" ? handleCreateVariant : undefined}
+                    onAcceptFormatSuggestion={runIsFinished ? handleCreateVariant : undefined}
                     creatingVariant={creatingVariant}
                     variantId={activeVariantId ?? undefined}
                     decisionBrief={currentBrief ?? undefined}

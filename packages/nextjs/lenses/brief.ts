@@ -142,10 +142,10 @@ Output (all fields required; do not leave any array empty):
   const formatInstructionBlock = formatInstruction
     ? `
 
-IMPORTANT - Format customization requested:
+IMPORTANT - Format customization requested (this is the ONLY type of extra section to add):
 ${formatInstruction}
 
-Add the requested sections as "custom_sections" in your output. Each custom section should have a "heading" and "content" (content can use markdown for lists, bold, etc.). Make these sections substantive and specific to this decision.`
+Add exactly ONE entry to "custom_sections" that matches the request above. Do NOT add any other sections: no timeline unless a timeline was requested, no cost breakdown unless cost was requested, no risk playbook unless that was requested. Only the section that matches the instruction above. Each entry must have "heading" and "content" (substantive text specific to this decision; use markdown for lists). Empty or placeholder content is not acceptable.`
     : "";
 
   const systemPrompt = `${baseInstructions}${formatInstructionBlock}

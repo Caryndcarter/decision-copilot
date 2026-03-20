@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, Suspense, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { DecisionRunResult, Posture, RunVariant, DecisionBrief } from "@/types/decision";
-import { ResultContent } from "../result-content";
+import { ResultContent, type ResultContentHandle } from "../result-content";
 import { ClarificationForm } from "../clarification-form";
+import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultChat } from "../result-chat";
 
 const RUN_RESULT_KEY = "decisionRunResult";
@@ -128,8 +129,11 @@ function RunResultContent() {
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [initialChatMessage, setInitialChatMessage] = useState<{ role: "assistant"; content: string } | null>(null);
   const [reflectCalled, setReflectCalled] = useState(false);
+  const [requestedSuggestion, setRequestedSuggestion] = useState<string | null>(null);
+  const [requestingSuggestion, setRequestingSuggestion] = useState(false);
   // Track current brief (including unsaved edits) for chat context
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
+  const resultContentRef = useRef<ResultContentHandle>(null);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -202,9 +206,13 @@ function RunResultContent() {
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
-  // Call reflect endpoint when run is complete to get potential format suggestions
+  // Call reflect endpoint when run is finished to get potential format suggestions
   useEffect(() => {
-    if (!result?.run_id || result.status !== "complete" || reflectCalled) return;
+    const finished =
+      result?.status === "complete" ||
+      result?.status === "pending_brief" ||
+      ((result?.lens_outputs?.length ?? 0) > 0 && !result?.clarification_needed && result?.status !== "awaiting_clarification" && result?.status !== "processing_initial" && result?.status !== "processing_clarification");
+    if (!result?.run_id || !finished || reflectCalled) return;
     // Don't call reflect if variants already exist
     if (result.variants?.length) return;
 
@@ -236,6 +244,37 @@ function RunResultContent() {
     setInitialChatMessage(null);
     setActiveVariantId(null);
   }, [result?.run_id]);
+
+  async function requestSuggestion() {
+    if (!result?.run_id || !runIsFinished) return;
+    setRequestingSuggestion(true);
+    setRequestedSuggestion(null);
+    try {
+      const res = await fetch("/api/decision/run/reflect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: result.run_id }),
+      });
+      const data = await res.json();
+      if (data.suggestion) setRequestedSuggestion(data.suggestion);
+      else setRequestedSuggestion(""); // empty means "no suggestion" (show a message)
+    } catch {
+      setRequestedSuggestion("");
+    } finally {
+      setRequestingSuggestion(false);
+    }
+  }
+
+  // When switching between base and variant view, sync currentBrief so the chat sees the right brief (and later edits via onBriefChange)
+  useEffect(() => {
+    if (!result) return;
+    if (activeVariantId) {
+      const variant = result.variants?.find((v) => v.variant_id === activeVariantId);
+      setCurrentBrief(variant?.decision_brief ? { ...variant.decision_brief } : null);
+    } else {
+      setCurrentBrief(result.decision_brief ? { ...result.decision_brief } : null);
+    }
+  }, [activeVariantId]); // Intentionally only when view switches; result/activeVariant read from closure
 
   const handleUpdatedResult = (updated: DecisionRunResult) => {
     setResult(updated);
@@ -319,6 +358,12 @@ function RunResultContent() {
   const currentRunLabel = runLabel(result);
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
+
+  // Show "Suggest a variant" when run is finished (by status or by having results and not awaiting clarification)
+  const runIsFinished =
+    result.status === "complete" ||
+    result.status === "pending_brief" ||
+    ((result.lens_outputs?.length ?? 0) > 0 && !result.clarification_needed && result.status !== "awaiting_clarification" && result.status !== "processing_initial" && result.status !== "processing_clarification");
 
   async function handleRerunPosture() {
     if (!result) return;
@@ -523,6 +568,7 @@ function RunResultContent() {
         {/* Show variant content or base content */}
         {activeVariant ? (
           <ResultContent
+            ref={resultContentRef}
             result={{
               ...result,
               lens_outputs: activeVariant.lens_outputs,
@@ -534,6 +580,7 @@ function RunResultContent() {
           />
         ) : (
           <ResultContent
+            ref={resultContentRef}
             result={result}
             onRunUpdate={(updated) => {
               setResult(updated);
@@ -552,16 +599,84 @@ function RunResultContent() {
             <ClarificationForm result={result} onUpdatedResult={handleUpdatedResult} />
           )}
 
-        {/* Chat with format suggestion support - only show when complete */}
-        {result.status === "complete" && (
+        {/* Chat with format suggestion support - show when run is finished */}
+        {runIsFinished && (
+          <>
+            <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50/80 p-3">
+              <p className="text-sm text-sky-800">
+                Ask the AI to suggest an additional view (e.g. timeline, cost breakdown) for this analysis.
+              </p>
+              {requestingSuggestion ? (
+                <div className="mt-2 flex items-center gap-2 rounded-md border border-sky-300 bg-sky-100/80 px-3 py-2.5 text-sm text-sky-800">
+                  <span className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                  <span>Thinking…</span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={requestSuggestion}
+                  className="mt-2 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                >
+                  Suggest a variant
+                </button>
+              )}
+              {requestedSuggestion !== null && requestedSuggestion !== undefined && (
+                <div className="mt-3 border-t border-sky-200 pt-3">
+                  {requestedSuggestion === "" ? (
+                    <p className="text-sm text-slate-600">The AI didn&apos;t suggest an addition for this analysis.</p>
+                  ) : (
+                    <>
+                      <p className="text-sm font-medium text-slate-700">Suggested addition:</p>
+                      <p className="mt-1 text-sm text-slate-800">{requestedSuggestion}</p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleCreateVariant(requestedSuggestion);
+                            setRequestedSuggestion(null);
+                          }}
+                          disabled={creatingVariant}
+                          className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                        >
+                          {creatingVariant ? "Creating…" : "Create this variant"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRequestedSuggestion(null)}
+                          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           <ResultChat
             runId={result.run_id}
             initialMessages={initialChatMessage ? [initialChatMessage] : undefined}
+            clarificationContext={
+              result.clarification_questions?.length && result.clarifications?.length
+                ? (() => {
+                    const last = result.clarifications[result.clarifications.length - 1];
+                    const answers: ClarificationAnswersMap = {};
+                    for (const a of last.answers ?? []) {
+                      answers[`${a.lens}-${a.question_id}`] = a.answer;
+                    }
+                    return Object.keys(answers).length > 0
+                      ? { questions: result.clarification_questions, answers }
+                      : undefined;
+                  })()
+                : undefined
+            }
             onAcceptFormatSuggestion={handleCreateVariant}
             creatingVariant={creatingVariant}
             variantId={activeVariantId ?? undefined}
             decisionBrief={currentBrief ?? undefined}
+            getBriefForChat={() => resultContentRef.current?.getCurrentBrief() ?? currentBrief ?? undefined}
           />
+          </>
         )}
 
         <div className="mt-8">

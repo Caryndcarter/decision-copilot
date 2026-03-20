@@ -66,11 +66,21 @@ export const ClarificationAnswerEditor = forwardRef<
 
   useEffect(() => {
     if (!editor) return;
-    const onBlur = () => {
-      onChange(contentToText(editor.getJSON()));
-    };
+    const syncContent = () => onChange(contentToText(editor.getJSON()));
+    const onBlur = syncContent;
     editor.on("blur", onBlur);
-    return () => editor.off("blur", onBlur);
+    // Also sync on content change so parent (and chat context) has latest without requiring blur
+    let updateTimeout: ReturnType<typeof setTimeout> | null = null;
+    const onUpdate = () => {
+      if (updateTimeout) clearTimeout(updateTimeout);
+      updateTimeout = setTimeout(syncContent, 200);
+    };
+    editor.on("update", onUpdate);
+    return () => {
+      editor.off("blur", onBlur);
+      editor.off("update", onUpdate);
+      if (updateTimeout) clearTimeout(updateTimeout);
+    };
   }, [editor, onChange]);
 
   return (

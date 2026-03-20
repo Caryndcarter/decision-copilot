@@ -83,13 +83,14 @@ export async function run(
   }
 
   // Add tool for structured output if schema provided
-  // Anthropic uses tool_use for structured JSON output
+  // Anthropic uses tool_use for structured JSON output; strict: true forces schema conformance (required fields, types)
   if (options.schema) {
     requestBody.tools = [
       {
         name: "structured_response",
         description: "Return a structured response matching the schema",
         input_schema: options.schema,
+        strict: true,
       },
     ];
     requestBody.tool_choice = { type: "tool", name: "structured_response" };

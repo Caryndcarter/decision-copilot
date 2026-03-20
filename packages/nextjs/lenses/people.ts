@@ -90,6 +90,7 @@ const PEOPLE_OUTPUT_SCHEMA = {
     },
     questions_to_answer_next: {
       type: "array",
+      minItems: 1,
       items: {
         type: "object",
         properties: {
@@ -98,16 +99,16 @@ const PEOPLE_OUTPUT_SCHEMA = {
           question_text: { type: "string" },
           answer_type: { type: "string", enum: ["enum", "boolean", "numeric", "percentage", "short_text"] },
           options: {
-            type: ["array", "null"],
+            type: "array",
             items: { type: "string" },
-            description: "Options for enum type, null otherwise",
+            description: "Options when answer_type is enum; use empty array [] otherwise (Anthropic compatibility)",
           },
           required: { type: "boolean" },
         },
         required: ["question_id", "lens", "question_text", "answer_type", "options", "required"],
         additionalProperties: false,
       },
-      description: "Follow-up questions that would help clarify stakeholder or execution impacts (0-3 questions, only if critical gaps exist)",
+      description: "Follow-up questions that would help clarify stakeholder or execution impacts (1-3 questions; include at least one when the situation is brief or key details are missing)",
     },
   },
   required: [
@@ -167,7 +168,7 @@ ${postureInstruction}
 
 Be specific and actionable. Ground your analysis in the specific situation described.
 
-If critical information is missing that would significantly change your stakeholder or execution analysis, include 1-3 focused follow-up questions. Only ask questions if the gaps are significant.`;
+Include 1-3 follow-up questions in questions_to_answer_next that would clarify stakeholder or execution impacts (e.g. key people, timeline, or dependencies). Always provide at least one question so the user can clarify before the final brief—do not skip straight to conclusions without asking.`;
 
   let userContent = `## Decision Context
 

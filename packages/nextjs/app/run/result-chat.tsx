@@ -9,6 +9,8 @@ export interface ChatMessage {
   content: string;
 }
 
+const MAX_FORMAT_INSTRUCTION_LENGTH = 1000;
+
 /** Parse [SUGGEST_FORMAT: ...] from message content */
 function parseFormatSuggestion(content: string): { suggestion: string | null; textContent: string } {
   const match = content.match(/\[SUGGEST_FORMAT:\s*([\s\S]+?)\]/);
@@ -18,6 +20,13 @@ function parseFormatSuggestion(content: string): { suggestion: string | null; te
     return { suggestion, textContent };
   }
   return { suggestion: null, textContent: content };
+}
+
+/** Use message content as format instruction (trimmed, truncated). */
+function asFormatInstruction(content: string): string {
+  const t = content.trim();
+  if (t.length <= MAX_FORMAT_INSTRUCTION_LENGTH) return t;
+  return t.slice(0, MAX_FORMAT_INSTRUCTION_LENGTH).trim();
 }
 
 const CHAT_STORAGE_PREFIX = "decisionRunChat_";
@@ -60,9 +69,11 @@ export interface ResultChatProps {
   variantId?: string;
   /** Current decision brief (with latest edits) so LLM sees unsaved changes */
   decisionBrief?: DecisionBrief;
+  /** At send time, call to get the absolute latest brief from editors (overrides decisionBrief when provided) */
+  getBriefForChat?: () => DecisionBrief | null | undefined;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId, decisionBrief }: ResultChatProps) {
+export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId, decisionBrief, getBriefForChat }: ResultChatProps) {
   // Track which suggestions have been accepted to prevent duplicate creation
   const [acceptedSuggestions, setAcceptedSuggestions] = useState<Set<string>>(new Set());
 
@@ -129,8 +140,9 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
       if (variantId) {
         body.variant_id = variantId;
       }
-      if (decisionBrief) {
-        body.decision_brief_override = decisionBrief;
+      const briefToSend = getBriefForChat?.() ?? decisionBrief;
+      if (briefToSend) {
+        body.decision_brief_override = briefToSend;
       }
       const res = await fetch("/api/decision/run/chat", {
         method: "POST",
@@ -202,44 +214,91 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
                       </div>
                     )}
 
-                    {/* Format suggestion card */}
+                    {/* Format suggestion card (parsed [SUGGEST_FORMAT: ...]) - card always stays visible */}
                     {suggestion && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
                         <div className="flex items-start gap-2">
                           <span className="text-amber-600" aria-hidden>💡</span>
-                          <div className="flex-1">
+                          <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-amber-800">Suggested format change</p>
                             <p className="mt-1 text-sm text-amber-700">{suggestion}</p>
-                            {onAcceptFormatSuggestion && !acceptedSuggestions.has(suggestion) && (
-                              <div className="mt-3 flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAcceptedSuggestions((prev) => new Set(prev).add(suggestion));
-                                    onAcceptFormatSuggestion(suggestion);
-                                  }}
-                                  disabled={creatingVariant}
-                                  className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
-                                >
-                                  {creatingVariant ? "Creating..." : "Create this version"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50"
-                                >
-                                  No thanks
-                                </button>
+                            {onAcceptFormatSuggestion && (
+                              <div className="mt-3 flex flex-wrap items-center gap-2">
+                                {!acceptedSuggestions.has(suggestion) ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setAcceptedSuggestions((prev) => new Set(prev).add(suggestion));
+                                        onAcceptFormatSuggestion(suggestion);
+                                      }}
+                                      disabled={creatingVariant}
+                                      className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                                    >
+                                      {creatingVariant && (
+                                        <span className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden />
+                                      )}
+                                      {creatingVariant ? "Creating…" : "Create this version"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={creatingVariant}
+                                      className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-60"
+                                    >
+                                      No thanks
+                                    </button>
+                                  </>
+                                ) : (
+                                  <div className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-100/80 px-3 py-2 text-xs font-medium text-amber-900">
+                                    {creatingVariant && (
+                                      <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-amber-600 border-t-transparent" aria-hidden />
+                                    )}
+                                    <span>
+                                      {creatingVariant
+                                        ? "Creating variant… (can take up to a minute)"
+                                        : "Version created — use the switcher above to view it"}
+                                    </span>
+                                  </div>
+                                )}
                               </div>
-                            )}
-                            {acceptedSuggestions.has(suggestion) && (
-                              <p className="mt-2 text-xs font-medium text-green-700">
-                                Version created — use the switcher above to view it
-                              </p>
                             )}
                           </div>
                         </div>
                       </div>
                     )}
+
+                    {/* Fallback: no [SUGGEST_FORMAT] but user can still create variant from this message */}
+                    {m.role === "assistant" && !suggestion && onAcceptFormatSuggestion && textContent.trim().length >= 20 && (() => {
+                      const instructionKey = asFormatInstruction(m.content);
+                      const accepted = acceptedSuggestions.has(instructionKey);
+                      return (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          {!accepted ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAcceptedSuggestions((prev) => new Set(prev).add(instructionKey));
+                                onAcceptFormatSuggestion(instructionKey);
+                              }}
+                              disabled={creatingVariant}
+                              className="inline-flex items-center gap-1.5 rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+                            >
+                              {creatingVariant && (
+                                <span className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                              )}
+                              {creatingVariant ? "Creating… (can take up to a minute)" : "Create variant from this suggestion"}
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700">
+                              {creatingVariant && (
+                                <span className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                              )}
+                              {creatingVariant ? "Creating… (can take up to a minute)" : "Version created — use the switcher above to view it"}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               );

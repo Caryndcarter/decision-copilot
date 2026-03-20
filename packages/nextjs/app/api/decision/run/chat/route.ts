@@ -172,19 +172,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         : undefined;
     const context = buildRunContext(contextRun, clarificationOverride);
 
-    // Allow format suggestions only when run is complete
-    const formatSuggestionInstruction = run.status === "complete"
+    // Allow format suggestions when run is complete or pending_brief
+    const formatSuggestionInstruction = (run.status === "complete" || run.status === "pending_brief")
       ? `
 
-You may suggest a different format or additional sections for this analysis if you believe it would genuinely help. To suggest a format change, include this exact marker in your response:
-[SUGGEST_FORMAT: <brief description of what you'd add and why>]
-
-Only suggest format changes when they would meaningfully improve the analysis for this specific decision. Most responses should NOT include format suggestions. Examples of valuable additions:
-- Timeline or milestones for time-sensitive decisions
-- Cost breakdown for financial decisions
-- Stakeholder communication plan for decisions affecting many people
-- Risk mitigation playbook for high-risk decisions
-- Comparison matrix for decisions between options`
+When the user asks to add a section, view, or format change (e.g. timeline, cost breakdown, milestones, comparison table):
+1. First describe in 1–3 sentences what you would add and why it would help (e.g. "I'll add a timeline section that shows key milestones and target dates so you can see the sequence of steps." or "A cost breakdown by phase would clarify where the main spend falls."). The user should see this description before deciding to create the variant.
+2. Then on a new line include exactly: [SUGGEST_FORMAT: <one short phrase for the format instruction, e.g. "Timeline of key milestones" or "Cost breakdown by phase">]
+Do not respond with only "Good suggestion" or only the format marker. For any other questions, do not include [SUGGEST_FORMAT].`
       : "";
 
     const systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.${formatSuggestionInstruction}

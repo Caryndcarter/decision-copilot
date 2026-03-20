@@ -66,30 +66,30 @@ function buildReflectionContext(run: DecisionRunResult): string {
   return parts.join("\n");
 }
 
-const REFLECTION_SYSTEM_PROMPT = `You are reviewing a completed decision analysis. Your task is to determine if the analysis would meaningfully benefit from a different format or additional sections.
+const REFLECTION_SYSTEM_PROMPT = `You are reviewing a completed decision analysis. Your task is to suggest ONE additional section or format that would make this analysis more useful for the decision-maker.
 
-Consider whether adding sections like these would provide genuine value:
-- Timeline or milestones (for time-sensitive decisions)
-- Cost breakdown (for financial decisions)
-- Stakeholder communication plan (for decisions affecting many people)
-- Risk mitigation playbook (for high-risk decisions)
-- Success metrics (for measurable outcomes)
-- Contingency plans (for uncertain situations)
-- Comparison matrix (for decisions between options)
+Consider adding ONE of these when it fits this specific decision:
+- Timeline or milestones (for time-sensitive or phased decisions)
+- Cost breakdown or budget impact (when money is a factor)
+- Stakeholder communication plan (when many people are affected)
+- Risk mitigation playbook (when risks are high)
+- Success metrics or KPIs (when outcomes are measurable)
+- Contingency plans (when the outcome is uncertain)
+- Comparison matrix (when choosing between clear options)
 
 Rules:
-1. Only suggest a format change if it would MEANINGFULLY improve the analysis
-2. Do not suggest changes just to add content — the current format may be sufficient
-3. Be specific about what you'd add and why it helps THIS decision
-4. Most analyses do NOT need format changes — only suggest when genuinely valuable
+1. Suggest exactly ONE addition that would genuinely help THIS decision (not generic filler).
+2. Be specific: say what you'd add and in one sentence why it helps (e.g. "Timeline with phases so they can track progress" or "Cost breakdown to compare migration vs. staying").
+3. If the analysis is very simple or the decision is low-stakes, you may respond with [NO_SUGGESTION].
+4. When in doubt, prefer suggesting—users can ignore it. Only use [NO_SUGGESTION] when the base analysis really is enough.
 
-If you believe a format change would help, respond with EXACTLY this format:
-[SUGGEST_FORMAT: <brief description of what you'd add and why>]
+If you want to suggest an addition, respond with EXACTLY this format (no other text):
+[SUGGEST_FORMAT: <one short phrase or sentence: what you'd add and why>]
 
-If the current format is sufficient, respond with EXACTLY:
+If the current format is clearly sufficient, respond with EXACTLY:
 [NO_SUGGESTION]
 
-Do not include any other text in your response.`;
+Do not include any other text.`;
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
@@ -105,14 +105,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Run not found" }, { status: 404 });
     }
 
-    // Only reflect on complete runs
-    if (run.status !== "complete") {
+    // Only reflect when run is finished (complete or pending_brief)
+    if (run.status !== "complete" && run.status !== "pending_brief") {
       return NextResponse.json({ suggestion: null, reason: "Run not complete" });
-    }
-
-    // Don't suggest if variants already exist
-    if (run.variants?.length) {
-      return NextResponse.json({ suggestion: null, reason: "Variants already exist" });
     }
 
     const context = buildReflectionContext(run);

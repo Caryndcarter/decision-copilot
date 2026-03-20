@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useImperativeHandle, forwardRef, useCallback } from "react";
 import type {
   DecisionRunResult,
   LensOutput,
@@ -431,7 +431,15 @@ export interface ResultContentProps {
   onBriefChange?: (brief: DecisionBrief) => void;
 }
 
-export function ResultContent({ result, className = "", onRunUpdate, variantId, onBriefChange }: ResultContentProps) {
+export interface ResultContentHandle {
+  /** Return the current brief with latest edits from all editors (for chat context at send time) */
+  getCurrentBrief(): DecisionBrief | null;
+}
+
+export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>(function ResultContent(
+  { result, className = "", onRunUpdate, variantId, onBriefChange },
+  ref
+) {
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [draftBlindSpots, setDraftBlindSpots] = useState<BlindSpot[]>([]);
   const [draftTradeoffs, setDraftTradeoffs] = useState<Tradeoff[]>([]);
@@ -441,6 +449,8 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId, 
   const [briefSaving, setBriefSaving] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);
   const [briefDraft, setBriefDraft] = useState<DecisionBrief | null>(null);
+  const briefDraftRef = useRef<DecisionBrief | null>(null);
+  briefDraftRef.current = briefDraft;
   const keyConsiderationsRef = useRef<LensBoxEditorHandle>(null);
   const nextStepsRef = useRef<LensBoxEditorHandle>(null);
   const titleRef = useRef<ClarificationAnswerEditorHandle>(null);
@@ -527,7 +537,12 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId, 
     (result.status === "complete" || result.status === "pending_brief");
 
   useEffect(() => {
-    if (result.decision_brief) setBriefDraft({ ...result.decision_brief });
+    if (result.decision_brief) {
+      setBriefDraft({
+        ...result.decision_brief,
+        custom_sections: result.decision_brief.custom_sections ?? [],
+      });
+    }
   }, [result.decision_brief]);
 
   // Notify parent of brief changes so chat can use latest content
@@ -574,24 +589,47 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId, 
 
   function persistBrief() {
     if (!briefDraft || !result.decision_brief) return;
-    const title = titleRef.current?.getValue() ?? briefDraft.title;
+    const merged = getCurrentBriefMerged();
+    if (!merged) return;
+    saveBrief(merged);
+  }
+
+  /** Build current brief from refs + briefDraft so chat always gets latest at send time */
+  function getCurrentBriefMerged(): Partial<DecisionBrief> | null {
+    const draft = briefDraftRef.current;
+    if (!draft || !result.decision_brief) return null;
+    const title = titleRef.current?.getValue() ?? draft.title;
     const summary = summaryRef.current?.getValue() ?? briefDraft.summary;
     const recommendation =
       recommendationBodyRef.current?.getValue() ??
-      ((briefDraft.recommendation ?? "").includes("\n")
-        ? (briefDraft.recommendation ?? "").split("\n").slice(1).join("\n")
-        : briefDraft.recommendation ?? "");
-    const keyConsiderations = keyConsiderationsRef.current?.getItems() ?? briefDraft.key_considerations ?? [];
-    const nextSteps = nextStepsRef.current?.getItems() ?? briefDraft.next_steps ?? [];
-    saveBrief({
+      ((draft.recommendation ?? "").includes("\n")
+        ? (draft.recommendation ?? "").split("\n").slice(1).join("\n")
+        : draft.recommendation ?? "");
+    const keyConsiderations = keyConsiderationsRef.current?.getItems() ?? draft.key_considerations ?? [];
+    const nextSteps = nextStepsRef.current?.getItems() ?? draft.next_steps ?? [];
+    return {
+      ...draft,
       title: title || "Decision brief",
-      summary,
-      recommendation,
+      summary: summary ?? "",
+      recommendation: recommendation ?? "",
       key_considerations: keyConsiderations,
       next_steps: nextSteps,
-      custom_sections: briefDraft.custom_sections,
-    });
+      custom_sections: draft.custom_sections ?? result.decision_brief.custom_sections ?? [],
+    };
   }
+
+  const getCurrentBrief = useCallback((): DecisionBrief | null => {
+    const merged = getCurrentBriefMerged();
+    const draft = briefDraftRef.current;
+    if (!merged || !draft) return null;
+    return {
+      ...draft,
+      ...merged,
+      generated_at: draft.generated_at ?? result.decision_brief?.generated_at ?? new Date().toISOString(),
+    };
+  }, [result.decision_brief]);
+
+  useImperativeHandle(ref, () => ({ getCurrentBrief }), [getCurrentBrief]);
 
   return (
     <div className={className}>
@@ -1102,7 +1140,7 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId, 
                     ))}
                   </ul>
                 )}
-                {result.decision_brief.custom_sections?.map((section, i) => (
+                {(result.decision_brief.custom_sections ?? briefDraft?.custom_sections)?.map((section, i) => (
                   <div key={i} className="mt-4 border-t border-sky-200 pt-4">
                     <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{section.heading}</h3>
                     <div className="mt-2 text-slate-700 whitespace-pre-wrap">{section.content}</div>
@@ -1115,4 +1153,4 @@ export function ResultContent({ result, className = "", onRunUpdate, variantId, 
       )}
     </div>
   );
-}
+});

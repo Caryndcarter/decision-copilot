@@ -126,8 +126,20 @@ function validateClarificationRequest(req: ClarificationRequest): string | null 
 // ============================================
 
 function extractClarificationQuestions(lensOutputs: LensOutput[]): LensQuestion[] {
-  // Collect questions from all lens outputs
-  return lensOutputs.flatMap((output) => output.questions_to_answer_next);
+  return lensOutputs.flatMap((output) => output.questions_to_answer_next ?? []);
+}
+
+/** Default clarification question so we never skip the clarification step on initial intake (e.g. when Anthropic returns none). */
+function getDefaultClarificationQuestions(): LensQuestion[] {
+  return [
+    {
+      question_id: "default-timeline",
+      lens: "risk",
+      question_text: "What's your timeline or key milestone for this decision?",
+      answer_type: "short_text",
+      required: true,
+    },
+  ];
 }
 
 async function runLenses(
@@ -247,8 +259,20 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
   // Run lenses to get initial analysis
   const lens_outputs = await runLenses(intake, [], provider);
 
-  // Extract any clarification questions from lens outputs
-  const clarification_questions = extractClarificationQuestions(lens_outputs);
+  // Log what each lens returned for questions_to_answer_next (diagnostic for Anthropic returning [])
+  lens_outputs.forEach((out, i) => {
+    const count = out.questions_to_answer_next?.length ?? 0;
+    if (count === 0 && provider === "anthropic") {
+      console.log("[Run] Lens", out.lens, "returned 0 questions_to_answer_next (provider: anthropic)");
+    }
+  });
+
+  // Extract any clarification questions from lens outputs; ensure we never skip clarification on initial intake
+  let clarification_questions = extractClarificationQuestions(lens_outputs);
+  if (clarification_questions.length === 0) {
+    console.log("[Run] No clarification questions from lenses (provider:", provider, "); using default");
+    clarification_questions = getDefaultClarificationQuestions();
+  }
   const clarification_needed = clarification_questions.length > 0;
 
   let status: DecisionRunStatus;
@@ -582,7 +606,11 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
 
   // Same intake and posture, but no prior clarifications: let the new AI do a fresh first pass and ask its own questions
   const lens_outputs = await runLenses(sourceRun.intake, [], provider);
-  const clarification_questions = extractClarificationQuestions(lens_outputs);
+  let clarification_questions = extractClarificationQuestions(lens_outputs);
+  if (clarification_questions.length === 0) {
+    console.log("[Run] Rerun provider: no clarification questions from lenses (provider:", provider, "); using default");
+    clarification_questions = getDefaultClarificationQuestions();
+  }
   const clarification_needed = clarification_questions.length > 0;
 
   const clarification_question_sections =
