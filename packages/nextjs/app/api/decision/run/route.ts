@@ -518,9 +518,10 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
   if (!req.run_id?.trim()) {
     return NextResponse.json({ error: "run_id is required" }, { status: 400 });
   }
-  if (req.llm_provider !== "openai" && req.llm_provider !== "anthropic") {
+  const validProviders: LLMProviderName[] = ["openai", "anthropic", "gemini"];
+  if (!validProviders.includes(req.llm_provider)) {
     return NextResponse.json(
-      { error: "llm_provider must be 'openai' or 'anthropic'" },
+      { error: `llm_provider must be one of: ${validProviders.join(", ")}` },
       { status: 400 }
     );
   }
