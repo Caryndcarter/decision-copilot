@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRun, replaceRun } from "@/lib/db/runs";
 import { getClient } from "@/llm";
-import type { DecisionRunResult, LensQuestion } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, ProviderSynthesis } from "@/types/decision";
 
 /** Optional override so chat can use current questions/answers (e.g. sidebar edits only in sessionStorage) */
 interface ClarificationContextOverride {
@@ -11,7 +11,8 @@ interface ClarificationContextOverride {
 
 function buildRunContext(
   result: DecisionRunResult,
-  clarificationOverride?: ClarificationContextOverride
+  clarificationOverride?: ClarificationContextOverride,
+  synthesis?: ProviderSynthesis
 ): string {
   const parts: string[] = [];
 
@@ -101,6 +102,24 @@ function buildRunContext(
     }
   }
 
+  if (synthesis) {
+    parts.push("\n## Cross-provider synthesis");
+    parts.push(`Providers compared: ${synthesis.providers.join(", ")}`);
+    parts.push(`Summary: ${synthesis.overall_summary}`);
+    if (synthesis.consensus.length) {
+      parts.push("Consensus points (all providers agree):");
+      synthesis.consensus.forEach((p) => parts.push(`- ${p.area}: ${p.description}`));
+    }
+    if (synthesis.majority_view.length) {
+      parts.push("Majority view (most providers):");
+      synthesis.majority_view.forEach((p) => parts.push(`- ${p.area}: ${p.description}`));
+    }
+    if (synthesis.minority_opinions.length) {
+      parts.push("Minority opinions (one provider only):");
+      synthesis.minority_opinions.forEach((p) => parts.push(`- ${p.area} [${p.providers.join(", ")}]: ${p.description}`));
+    }
+  }
+
   return parts.join("\n");
 }
 
@@ -113,12 +132,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       newMessage,
       clarification_questions,
       clarification_answers,
+      synthesis,
     } = body as {
       run_id?: string;
       messages?: { role: "user" | "assistant"; content: string }[];
       newMessage?: string;
       clarification_questions?: LensQuestion[];
       clarification_answers?: Record<string, string | number | boolean>;
+      synthesis?: ProviderSynthesis;
     };
 
     if (!run_id?.trim()) {
@@ -137,7 +158,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clarification_questions?.length && clarification_answers && Object.keys(clarification_answers).length > 0
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
-    const context = buildRunContext(run, clarificationOverride);
+    const context = buildRunContext(run, clarificationOverride, synthesis);
     const systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
 
 ${context}`;

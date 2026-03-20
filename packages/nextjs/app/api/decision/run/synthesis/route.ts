@@ -14,7 +14,7 @@ import type { ProviderSynthesis } from "@/types/decision";
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const body = (await request.json()) as { decision_id?: string; posture?: string };
+    const body = (await request.json()) as { decision_id?: string; posture?: string; force?: boolean };
 
     if (!body.decision_id?.trim()) {
       return NextResponse.json({ error: "decision_id is required" }, { status: 400 });
@@ -43,16 +43,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // Cache hit: if any run already has synthesis covering these exact run_ids, reuse it
+    // Cache hit: if any run already has synthesis covering these exact run_ids, reuse it (unless force=true)
     const runIdSet = new Set(eligible.map((r) => r.run_id));
-    const cached = eligible.find(
-      (r) =>
-        r.synthesis &&
-        r.synthesis.run_ids.length === runIdSet.size &&
-        r.synthesis.run_ids.every((id) => runIdSet.has(id))
-    );
-    if (cached?.synthesis) {
-      return NextResponse.json({ synthesis: cached.synthesis });
+    if (!body.force) {
+      const cached = eligible.find(
+        (r) =>
+          r.synthesis &&
+          r.synthesis.run_ids.length === runIdSet.size &&
+          r.synthesis.run_ids.every((id) => runIdSet.has(id))
+      );
+      if (cached?.synthesis) {
+        return NextResponse.json({ synthesis: cached.synthesis });
+      }
     }
 
     // Generate
