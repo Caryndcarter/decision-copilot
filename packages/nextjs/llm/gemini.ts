@@ -125,8 +125,14 @@ export async function run(
   const content = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
 
   let parsed: unknown;
-  if (options.schema && content.trim().startsWith("{")) {
-    const obj = safeJsonParse(content.trim());
+  if (options.schema) {
+    let jsonStr = content.trim();
+    // Strip markdown code fences (Gemini sometimes wraps JSON in ```json ... ```)
+    const fenceMatch = jsonStr.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+    if (fenceMatch) {
+      jsonStr = fenceMatch[1].trim();
+    }
+    const obj = safeJsonParse(jsonStr);
     if (obj && typeof obj === "object" && !Array.isArray(obj)) {
       parsed = obj;
     }
