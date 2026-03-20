@@ -66,8 +66,14 @@ export async function run(
   const model = options.model ?? DEFAULT_MODEL;
   const { systemInstruction, contents } = normalizeMessages(prompt);
 
+  // Gemini is more verbose than other providers; use a higher floor for structured output
+  // to avoid MAX_TOKENS truncation mid-JSON.
+  const maxOutputTokens = options.schema
+    ? Math.max(options.maxTokens ?? DEFAULT_MAX_TOKENS, 8192)
+    : (options.maxTokens ?? DEFAULT_MAX_TOKENS);
+
   const generationConfig: Record<string, unknown> = {
-    maxOutputTokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
+    maxOutputTokens,
     temperature: options.temperature ?? 0.7,
   };
 
