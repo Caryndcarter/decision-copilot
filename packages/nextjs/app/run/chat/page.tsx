@@ -566,7 +566,11 @@ export function ChatContent() {
   const currentRunLabel = runLabel(result);
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
-  const usedProviders = new Set<string>(runsForDropdown.map((r) => r.llm_provider ?? "openai"));
+  const usedProviders = new Set<string>(
+    runsForDropdown
+      .filter((r) => r.intake.posture === result.intake.posture)
+      .map((r) => r.llm_provider ?? "openai")
+  );
   const availableOtherProviders = configuredProviders.filter((p) => !usedProviders.has(p));
 
   // Runs with the same posture as the current run (different providers) — synthesis candidates.
