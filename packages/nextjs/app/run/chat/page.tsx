@@ -24,6 +24,12 @@ function postureLabel(posture: string): string {
   return POSTURE_LABELS[posture] ?? posture.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function statusTextColor(status: string): string {
+  if (status === "complete" || status === "pending_brief") return "text-emerald-700";
+  if (status === "awaiting_clarification" || status === "processing_clarification") return "text-amber-600";
+  return "text-slate-600";
+}
+
 function providerLabel(provider: string | undefined): string {
   if (provider === "anthropic") return "Anthropic";
   if (provider === "gemini") return "Google Gemini";
@@ -344,11 +350,12 @@ const SYNTHESIS_COLORS = {
   amber: { section: "border-amber-200 bg-amber-50/60", badge: "bg-amber-100 text-amber-800", title: "text-amber-900", sub: "text-amber-700" },
 };
 
-function SynthesisSection({ title, subtitle, points, color }: {
+function SynthesisSection({ title, subtitle, points, color, providerRunIds }: {
   title: string;
   subtitle: string;
   points: SynthesisPoint[];
   color: keyof typeof SYNTHESIS_COLORS;
+  providerRunIds: Record<string, string>;
 }) {
   const c = SYNTHESIS_COLORS[color];
   return (
@@ -362,9 +369,20 @@ function SynthesisSection({ title, subtitle, points, color }: {
           <li key={i}>
             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
               <span className="text-sm font-medium text-slate-800">{point.area}</span>
-              {point.providers.map((p) => (
-                <span key={p} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>{p}</span>
-              ))}
+              {point.providers.map((p) => {
+                const runId = providerRunIds[p];
+                return runId ? (
+                  <Link
+                    key={p}
+                    href={`/run/chat?run_id=${runId}`}
+                    className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge} hover:opacity-75 underline underline-offset-2`}
+                  >
+                    {p}
+                  </Link>
+                ) : (
+                  <span key={p} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>{p}</span>
+                );
+              })}
             </div>
             <p className="text-sm text-slate-600">{point.description}</p>
           </li>
@@ -581,6 +599,9 @@ export function ChatContent() {
     (r) => r.intake.posture === result.intake.posture && r.run_id !== result.run_id && hasAnalysis(r)
   );
   const canSynthesize = samePostureSiblings.length >= 1 && hasAnalysis(result);
+  const synthesisProviderRunIds: Record<string, string> = synthesis
+    ? Object.fromEntries(synthesis.providers.map((p, i) => [providerLabel(p), synthesis.run_ids[i]]))
+    : {};
 
   async function handleFetchSynthesis() {
     if (!result) return;
@@ -647,7 +668,7 @@ export function ChatContent() {
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis <span className="font-medium text-slate-600">— {currentRunLabel}</span>
+            Decision analysis <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
           </h1>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Run switcher (posture + provider) */}
@@ -655,7 +676,7 @@ export function ChatContent() {
               <button
                 type="button"
                 onClick={() => setPostureDropdownOpen((o) => !o)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                className={`inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 ${statusTextColor(result.status)}`}
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
               >
@@ -870,6 +891,7 @@ export function ChatContent() {
                       subtitle="All (or nearly all) providers agree"
                       points={synthesis.consensus}
                       color="emerald"
+                      providerRunIds={synthesisProviderRunIds}
                     />
                   )}
                   {synthesis.majority_view.length > 0 && (
@@ -878,6 +900,7 @@ export function ChatContent() {
                       subtitle="Most providers raised this — one didn't"
                       points={synthesis.majority_view}
                       color="sky"
+                      providerRunIds={synthesisProviderRunIds}
                     />
                   )}
                   {synthesis.minority_opinions.length > 0 && (
@@ -886,6 +909,7 @@ export function ChatContent() {
                       subtitle="Only one provider raised this — worth a closer look"
                       points={synthesis.minority_opinions}
                       color="amber"
+                      providerRunIds={synthesisProviderRunIds}
                     />
                   )}
                 </div>
