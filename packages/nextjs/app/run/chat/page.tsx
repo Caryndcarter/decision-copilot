@@ -394,7 +394,6 @@ export function ChatContent() {
   const [rerunError, setRerunError] = useState<string | null>(null);
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   const [synthesis, setSynthesis] = useState<ProviderSynthesis | null>(null);
-  const [showSynthesisModal, setShowSynthesisModal] = useState(false);
   const [synthesisFetching, setSynthesisFetching] = useState(false);
   const [synthesisError, setSynthesisError] = useState<string | null>(null);
 
@@ -556,10 +555,14 @@ export function ChatContent() {
     lastClarificationAnswers &&
     Object.keys(lastClarificationAnswers).length > 0;
 
-  // Always include current run in dropdown; merge in if missing (e.g. freshly created run not yet in list)
+  // Always include current run in dropdown; merge in if missing (e.g. freshly created run not yet in list).
+  // Replace the current run's entry with live `result` so status color reflects latest state without waiting for a refetch.
   const runsList = otherRuns.length > 0 ? otherRuns : (result ? [result] : []);
   const hasCurrent = result && runsList.some((r) => r.run_id === result.run_id);
-  const runsForDropdown = hasCurrent ? runsList : result ? [result, ...runsList] : runsList;
+  const runsForDropdownBase = hasCurrent ? runsList : result ? [result, ...runsList] : runsList;
+  const runsForDropdown = result
+    ? runsForDropdownBase.map((r) => r.run_id === result.run_id ? result : r)
+    : runsForDropdownBase;
   const currentRunLabel = runLabel(result);
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
@@ -591,7 +594,9 @@ export function ChatContent() {
         return;
       }
       setSynthesis((data as { synthesis: ProviderSynthesis }).synthesis);
-      setShowSynthesisModal(true);
+      setTimeout(() => {
+        document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
     } catch (err) {
       setSynthesisError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -664,7 +669,15 @@ export function ChatContent() {
                       <li key={r.run_id}>
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-sky-50 font-medium text-sky-800" : "text-slate-700 hover:bg-slate-50"}`}
+                          className={`block px-3 py-2 text-sm ${
+                            r.run_id === result.run_id ? "bg-sky-50 font-medium" : "hover:bg-slate-50"
+                          } ${
+                            r.status === "complete" || r.status === "pending_brief"
+                              ? "text-emerald-700"
+                              : r.status === "awaiting_clarification" || r.status === "processing_clarification"
+                              ? "text-amber-600"
+                              : "text-slate-700"
+                          }`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
                           {runLabel(r)}
@@ -679,7 +692,7 @@ export function ChatContent() {
             <button
               type="button"
               onClick={() => setShowRerunModal(true)}
-              className="rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
               Run with different posture
             </button>
@@ -693,9 +706,12 @@ export function ChatContent() {
             {canSynthesize && (
               <button
                 type="button"
-                onClick={() => synthesis ? setShowSynthesisModal(true) : handleFetchSynthesis()}
+                onClick={() => synthesis
+                  ? document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  : handleFetchSynthesis()
+                }
                 disabled={synthesisFetching}
-                className="inline-flex items-center gap-1.5 rounded-md border border-violet-300 bg-violet-50 px-2.5 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-1 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:opacity-50"
               >
                 {synthesisFetching ? (
                   <>
@@ -727,84 +743,6 @@ export function ChatContent() {
         </div>
       </header>
 
-      {/* Modal: Cross-provider synthesis */}
-      {showSynthesisModal && synthesis && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => setShowSynthesisModal(false)} />
-          <div className="relative z-10 w-full max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl my-8">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">Cross-provider comparison</h2>
-                <p className="mt-0.5 text-sm text-slate-500">
-                  {synthesis.providers.map((p) => providerLabel(p)).join(", ")} · {new Date(synthesis.generated_at).toLocaleString()}
-                </p>
-              </div>
-              <button type="button" onClick={() => setShowSynthesisModal(false)} className="rounded p-1 text-slate-400 hover:text-slate-600">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                </svg>
-              </button>
-            </div>
-            <div className="px-6 py-5 space-y-6">
-              {/* Draft warning */}
-              {synthesis.has_drafts && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
-                </div>
-              )}
-
-              {/* Overall summary */}
-              <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
-
-              {/* Consensus */}
-              {synthesis.consensus.length > 0 && (
-                <SynthesisSection
-                  title="Consensus"
-                  subtitle="All (or nearly all) providers agree"
-                  points={synthesis.consensus}
-                  color="emerald"
-                />
-              )}
-
-              {/* Majority view */}
-              {synthesis.majority_view.length > 0 && (
-                <SynthesisSection
-                  title="Majority view"
-                  subtitle="Most providers raised this — one didn't"
-                  points={synthesis.majority_view}
-                  color="sky"
-                />
-              )}
-
-              {/* Minority opinions */}
-              {synthesis.minority_opinions.length > 0 && (
-                <SynthesisSection
-                  title="Minority opinions"
-                  subtitle="Only one provider raised this — worth a closer look"
-                  points={synthesis.minority_opinions}
-                  color="amber"
-                />
-              )}
-            </div>
-            <div className="flex justify-between items-center border-t border-slate-200 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => { setSynthesis(null); handleFetchSynthesis(); }}
-                className="text-sm text-slate-500 hover:text-slate-700 underline"
-              >
-                Regenerate
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSynthesisModal(false)}
-                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal: Run with different posture */}
       {showRerunModal && (
@@ -895,6 +833,60 @@ export function ChatContent() {
                 }
               }}
             />
+
+            {/* Inline cross-provider synthesis */}
+            {synthesis && (
+              <div id="synthesis-section" className="mt-8 rounded-lg border border-violet-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between border-b border-violet-100 px-5 py-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">Cross-provider comparison</h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {synthesis.providers.map((p) => providerLabel(p)).join(", ")} · {new Date(synthesis.generated_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setSynthesis(null); handleFetchSynthesis(); }}
+                    disabled={synthesisFetching}
+                    className="text-xs text-slate-400 hover:text-slate-600 underline disabled:opacity-50"
+                  >
+                    Regenerate
+                  </button>
+                </div>
+                <div className="px-5 py-5 space-y-5">
+                  {synthesis.has_drafts && (
+                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
+                    </div>
+                  )}
+                  <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
+                  {synthesis.consensus.length > 0 && (
+                    <SynthesisSection
+                      title="Consensus"
+                      subtitle="All (or nearly all) providers agree"
+                      points={synthesis.consensus}
+                      color="emerald"
+                    />
+                  )}
+                  {synthesis.majority_view.length > 0 && (
+                    <SynthesisSection
+                      title="Majority view"
+                      subtitle="Most providers raised this — one didn't"
+                      points={synthesis.majority_view}
+                      color="sky"
+                    />
+                  )}
+                  {synthesis.minority_opinions.length > 0 && (
+                    <SynthesisSection
+                      title="Minority opinions"
+                      subtitle="Only one provider raised this — worth a closer look"
+                      points={synthesis.minority_opinions}
+                      color="amber"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <aside className="min-w-0 lg:max-w-[380px]">
