@@ -455,6 +455,11 @@ export function ChatContent() {
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
+  // Load cached synthesis from current run if available
+  useEffect(() => {
+    if (result?.synthesis) setSynthesis(result.synthesis);
+  }, [result?.run_id]);
+
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
   useEffect(() => {
     if (!result?.decision_id) return;
@@ -569,11 +574,6 @@ export function ChatContent() {
     (r) => r.intake.posture === result.intake.posture && r.run_id !== result.run_id && hasAnalysis(r)
   );
   const canSynthesize = samePostureSiblings.length >= 1 && hasAnalysis(result);
-
-  // Load cached synthesis from current run if available
-  useEffect(() => {
-    if (result?.synthesis) setSynthesis(result.synthesis);
-  }, [result?.run_id]);
 
   async function handleFetchSynthesis() {
     if (!result) return;
