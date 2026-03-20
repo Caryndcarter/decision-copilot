@@ -241,6 +241,12 @@ function RunWithDifferentAIButton({
 }) {
   const [showModal, setShowModal] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(availableProviders[0] ?? "openai");
+
+  useEffect(() => {
+    if (availableProviders.length > 0 && !availableProviders.includes(selectedProvider)) {
+      setSelectedProvider(availableProviders[0]);
+    }
+  }, [availableProviders]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
