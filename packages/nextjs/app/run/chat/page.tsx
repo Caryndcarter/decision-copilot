@@ -561,11 +561,14 @@ export function ChatContent() {
   const usedProviders = new Set<string>(runsForDropdown.map((r) => r.llm_provider ?? "openai"));
   const availableOtherProviders = configuredProviders.filter((p) => !usedProviders.has(p));
 
-  // Runs with the same posture as the current run (different providers) — synthesis candidates
+  // Runs with the same posture as the current run (different providers) — synthesis candidates.
+  // Include any run with analysis available (draft or final), not just complete ones.
+  const hasAnalysis = (r: DecisionRunResult) =>
+    (r.lens_outputs?.length ?? 0) > 0 || (r.lens_outputs_first_draft?.length ?? 0) > 0;
   const samePostureSiblings = runsForDropdown.filter(
-    (r) => r.intake.posture === result.intake.posture && r.run_id !== result.run_id && r.status === "complete"
+    (r) => r.intake.posture === result.intake.posture && r.run_id !== result.run_id && hasAnalysis(r)
   );
-  const canSynthesize = samePostureSiblings.length >= 1 && result.status === "complete";
+  const canSynthesize = samePostureSiblings.length >= 1 && hasAnalysis(result);
 
   // Load cached synthesis from current run if available
   useEffect(() => {
@@ -743,6 +746,13 @@ export function ChatContent() {
               </button>
             </div>
             <div className="px-6 py-5 space-y-6">
+              {/* Draft warning */}
+              {synthesis.has_drafts && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
+                </div>
+              )}
+
               {/* Overall summary */}
               <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
 

@@ -179,6 +179,8 @@ export interface ProviderSynthesis {
   run_ids: string[];
   /** Providers included */
   providers: LLMProviderName[];
+  /** True if any participating run was a pre-clarification draft */
+  has_drafts: boolean;
   /** Overall narrative across all providers */
   overall_summary: string;
   /** Points all (or nearly all) providers agree on */

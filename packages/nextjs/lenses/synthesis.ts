@@ -4,8 +4,10 @@
  * Compares analyses from multiple LLM providers for the same decision + posture,
  * identifying consensus, majority views, and minority opinions.
  *
- * Always uses Anthropic (claude-sonnet-4-6) — it has the large context window
- * and reasoning depth needed for this task, and is always available.
+ * Works with any combination of complete and pre-clarification (draft) runs.
+ * Draft runs use lens_outputs_first_draft; complete runs use final lens_outputs.
+ *
+ * Always uses Anthropic (claude-sonnet-4-6) — large context window, best reasoning.
  *
  * SERVER-ONLY: Do not import from client/UI code.
  */
@@ -15,10 +17,20 @@ import { anthropic } from "@/llm/anthropic";
 import type { LLMMessage } from "@/llm/types";
 import type {
   DecisionRunResult,
+  LensOutput,
+  DecisionBrief,
   ProviderSynthesis,
   SynthesisPoint,
   LLMProviderName,
 } from "@/types/decision";
+
+/** Internal representation of a run prepared for synthesis */
+interface RunEntry {
+  run: DecisionRunResult;
+  isDraft: boolean;
+  lensOutputs: LensOutput[];
+  brief: DecisionBrief | undefined;
+}
 
 const SYNTHESIS_SCHEMA = {
   type: "object",
@@ -26,7 +38,7 @@ const SYNTHESIS_SCHEMA = {
     overall_summary: {
       type: "string",
       description:
-        "2–4 sentence narrative summarising what the AI models collectively found, noting the general level of agreement.",
+        "2–4 sentence narrative summarising what the AI models collectively found, noting the general level of agreement. If some analyses are pre-clarification drafts, mention that where relevant.",
     },
     consensus: {
       type: "array",
@@ -63,7 +75,7 @@ const SYNTHESIS_SCHEMA = {
     minority_opinions: {
       type: "array",
       description:
-        "Points raised by only one provider that the others missed or downplayed. These are the most interesting — they may catch something unique. Include 0–4 items.",
+        "Points raised by only one provider that the others missed or downplayed. These are often the most valuable. Include 0–4 items.",
       items: {
         type: "object",
         properties: {
@@ -86,18 +98,19 @@ function providerLabel(provider: LLMProviderName | undefined): string {
   return "OpenAI";
 }
 
-function formatRunForPrompt(run: DecisionRunResult): string {
-  const label = providerLabel(run.llm_provider);
-  const lines: string[] = [`## ${label}`];
+function formatRunForPrompt(entry: RunEntry): string {
+  const label = providerLabel(entry.run.llm_provider);
+  const draftNote = entry.isDraft ? " *(pre-clarification draft — clarification questions not yet answered)*" : "";
+  const lines: string[] = [`## ${label}${draftNote}`];
 
-  if (run.decision_brief) {
-    lines.push(`**Recommendation:** ${run.decision_brief.recommendation}`);
-    if (run.decision_brief.key_considerations?.length) {
-      lines.push(`**Key considerations:**\n${run.decision_brief.key_considerations.map((c) => `- ${c}`).join("\n")}`);
+  if (entry.brief) {
+    lines.push(`**Recommendation:** ${entry.brief.recommendation}`);
+    if (entry.brief.key_considerations?.length) {
+      lines.push(`**Key considerations:**\n${entry.brief.key_considerations.map((c) => `- ${c}`).join("\n")}`);
     }
   }
 
-  for (const out of run.lens_outputs) {
+  for (const out of entry.lensOutputs) {
     if (out.lens === "risk") {
       if (out.top_risks?.length)
         lines.push(`**Top risks:**\n${out.top_risks.map((r) => `- ${r}`).join("\n")}`);
@@ -123,12 +136,17 @@ function formatRunForPrompt(run: DecisionRunResult): string {
   return lines.join("\n\n");
 }
 
-function buildSynthesisPrompt(runs: DecisionRunResult[]): LLMMessage[] {
-  const first = runs[0];
-  const providerNames = runs.map((r) => providerLabel(r.llm_provider)).join(", ");
+function buildSynthesisPrompt(entries: RunEntry[]): LLMMessage[] {
+  const first = entries[0].run;
+  const providerNames = entries.map((e) => providerLabel(e.run.llm_provider)).join(", ");
+  const hasDrafts = entries.some((e) => e.isDraft);
+
+  const draftWarning = hasDrafts
+    ? `\nNote: some analyses below are pre-clarification drafts (marked). They represent the model's first-pass analysis before follow-up questions were answered. Weight final analyses more heavily, but drafts still carry useful signal — especially for consensus points that appear in both draft and final form.\n`
+    : "";
 
   const systemPrompt = `You are a meta-analyst comparing decision analyses produced by different AI models (${providerNames}).
-
+${draftWarning}
 Your job is to identify:
 - **Consensus**: what all (or nearly all) models agree on — high-confidence signals
 - **Majority view**: what most but not all models say — worth noting
@@ -144,11 +162,11 @@ Be specific. Reference the actual content of each analysis. Do not pad with gene
 
 ---
 
-${runs.map(formatRunForPrompt).join("\n\n---\n\n")}
+${entries.map(formatRunForPrompt).join("\n\n---\n\n")}
 
 ---
 
-Compare these ${runs.length} analyses. Identify consensus, majority views, and minority opinions across the models.`;
+Compare these ${entries.length} analyses. Identify consensus, majority views, and minority opinions across the models.`;
 
   return [
     { role: "system", content: systemPrompt },
@@ -163,7 +181,7 @@ interface RawSynthesisOutput {
   minority_opinions?: Array<{ area?: string; description?: string; providers?: string[] }>;
 }
 
-function parseSynthesisOutput(parsed: unknown, runs: DecisionRunResult[]): ProviderSynthesis {
+function parseSynthesisOutput(parsed: unknown, entries: RunEntry[]): ProviderSynthesis {
   const raw = (parsed && typeof parsed === "object" ? parsed : {}) as RawSynthesisOutput;
 
   function toPoints(items: RawSynthesisOutput["consensus"]): SynthesisPoint[] {
@@ -176,8 +194,9 @@ function parseSynthesisOutput(parsed: unknown, runs: DecisionRunResult[]): Provi
 
   return {
     generated_at: new Date().toISOString(),
-    run_ids: runs.map((r) => r.run_id),
-    providers: runs.map((r) => r.llm_provider ?? "openai"),
+    run_ids: entries.map((e) => e.run.run_id),
+    providers: entries.map((e) => e.run.llm_provider ?? "openai"),
+    has_drafts: entries.some((e) => e.isDraft),
     overall_summary: raw.overall_summary?.trim() ?? "",
     consensus: toPoints(raw.consensus),
     majority_view: toPoints(raw.majority_view),
@@ -185,12 +204,28 @@ function parseSynthesisOutput(parsed: unknown, runs: DecisionRunResult[]): Provi
   };
 }
 
+/**
+ * Prepare runs for synthesis: pick the best available lens outputs per run.
+ * Complete runs use final lens_outputs; others use lens_outputs_first_draft.
+ */
+export function prepareRunEntries(runs: DecisionRunResult[]): RunEntry[] {
+  return runs.map((run) => {
+    const isDraft = run.status !== "complete";
+    const lensOutputs = isDraft
+      ? (run.lens_outputs_first_draft ?? run.lens_outputs ?? [])
+      : (run.lens_outputs ?? []);
+    const brief = isDraft ? run.decision_brief_first_draft : run.decision_brief;
+    return { run, isDraft, lensOutputs, brief };
+  });
+}
+
 export async function runProviderSynthesis(runs: DecisionRunResult[]): Promise<ProviderSynthesis> {
   if (runs.length < 2) {
     throw new Error("At least 2 runs are required for synthesis");
   }
 
-  const messages = buildSynthesisPrompt(runs);
+  const entries = prepareRunEntries(runs);
+  const messages = buildSynthesisPrompt(entries);
 
   const response = await anthropic.run(messages, {
     schema: SYNTHESIS_SCHEMA,
@@ -202,5 +237,5 @@ export async function runProviderSynthesis(runs: DecisionRunResult[]): Promise<P
     throw new Error("Synthesis did not return valid structured output");
   }
 
-  return parseSynthesisOutput(response.parsed, runs);
+  return parseSynthesisOutput(response.parsed, entries);
 }
