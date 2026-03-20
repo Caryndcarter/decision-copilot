@@ -472,9 +472,9 @@ export function ChatContent() {
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
-  // Load cached synthesis from current run if available
+  // Load cached synthesis from current run if available; clear if run has none (e.g. switched posture)
   useEffect(() => {
-    if (result?.synthesis) setSynthesis(result.synthesis);
+    setSynthesis(result?.synthesis ?? null);
   }, [result?.run_id]);
 
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
@@ -492,22 +492,25 @@ export function ChatContent() {
   // Persist questions (and answers after submit) for the right panel; restore from sessionStorage when returning to chat (e.g. from single-page result)
   useEffect(() => {
     if (!result) return;
-    const hasQuestions = result.clarification_questions && result.clarification_questions.length > 0;
-    if (hasQuestions) {
-      setLastClarificationQuestions(result.clarification_questions);
-      prevRunIdRef.current = result.run_id;
-    } else {
-      if (prevRunIdRef.current !== result.run_id) {
-        prevRunIdRef.current = result.run_id;
-      }
+    prevRunIdRef.current = result.run_id;
+    const questions = result.clarification_questions?.length ? result.clarification_questions : null;
+    if (questions) {
+      setLastClarificationQuestions(questions);
+      // Prefer sessionStorage snapshot (has latest edits), fall back to persisted clarifications on the run
       const snapshot = getStoredSnapshot(result.run_id);
-      if (snapshot?.questions?.length && snapshot.answers && Object.keys(snapshot.answers).length > 0) {
-        setLastClarificationQuestions(snapshot.questions);
+      if (snapshot?.answers && Object.keys(snapshot.answers).length > 0) {
         setLastClarificationAnswers(snapshot.answers);
-      } else {
-        setLastClarificationQuestions(null);
-        setLastClarificationAnswers(null);
+      } else if (result.clarifications?.length) {
+        const last = result.clarifications[result.clarifications.length - 1];
+        const answersMap: ClarificationAnswersMap = {};
+        for (const a of last.answers) {
+          answersMap[`${a.lens}-${a.question_id}`] = a.answer as string | number | boolean;
+        }
+        setLastClarificationAnswers(Object.keys(answersMap).length ? answersMap : null);
       }
+    } else {
+      setLastClarificationQuestions(null);
+      setLastClarificationAnswers(null);
     }
   }, [result]);
 
@@ -603,7 +606,7 @@ export function ChatContent() {
     ? Object.fromEntries(synthesis.providers.map((p, i) => [providerLabel(p), synthesis.run_ids[i]]))
     : {};
 
-  async function handleFetchSynthesis() {
+  async function handleFetchSynthesis(force = false) {
     if (!result) return;
     setSynthesisError(null);
     setSynthesisFetching(true);
@@ -611,7 +614,7 @@ export function ChatContent() {
       const res = await fetch("/api/decision/run/synthesis", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision_id: result.decision_id, posture: result.intake.posture }),
+        body: JSON.stringify({ decision_id: result.decision_id, posture: result.intake.posture, ...(force && { force: true }) }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -746,7 +749,7 @@ export function ChatContent() {
                     </svg>
                     Comparing…
                   </>
-                ) : synthesis ? "View comparison" : "Compare analyses"}
+                ) : "Compare AI providers"}
               </button>
             )}
             {synthesisError && (
@@ -871,7 +874,7 @@ export function ChatContent() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => { setSynthesis(null); handleFetchSynthesis(); }}
+                    onClick={() => handleFetchSynthesis(true)}
                     disabled={synthesisFetching}
                     className="text-xs text-slate-400 hover:text-slate-600 underline disabled:opacity-50"
                   >
@@ -958,6 +961,7 @@ export function ChatContent() {
                       ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
                       : undefined
                   }
+                  synthesis={synthesis}
                 />
                 </div>
               </div>

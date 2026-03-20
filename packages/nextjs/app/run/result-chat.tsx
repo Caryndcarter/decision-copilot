@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { LensQuestion } from "@/types/decision";
+import type { LensQuestion, ProviderSynthesis } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 
 export interface ChatMessage {
@@ -41,9 +41,11 @@ export interface ResultChatProps {
   initialMessages?: ChatMessage[];
   /** Current clarification Q&A so the AI can answer about the questions and the user's (possibly edited) answers */
   clarificationContext?: { questions: LensQuestion[]; answers: ClarificationAnswersMap };
+  /** Cross-provider synthesis to include in chat context */
+  synthesis?: ProviderSynthesis | null;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext }: ResultChatProps) {
+export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, synthesis }: ResultChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const stored = getStoredChat(runId);
     if (stored?.length) return stored;
@@ -93,6 +95,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
         newMessage: string;
         clarification_questions?: LensQuestion[];
         clarification_answers?: ClarificationAnswersMap;
+        synthesis?: ProviderSynthesis;
       } = {
         run_id: runId,
         messages: messages,
@@ -102,6 +105,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
         body.clarification_questions = clarificationContext.questions;
         body.clarification_answers = clarificationContext.answers;
       }
+      if (synthesis) body.synthesis = synthesis;
       const res = await fetch("/api/decision/run/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
