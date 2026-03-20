@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { DecisionRunResult, LensQuestion, Posture } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, Posture, ProviderSynthesis, SynthesisPoint } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
 import { ResultChat } from "../result-chat";
@@ -338,6 +338,42 @@ function RunWithDifferentAIButton({
   );
 }
 
+const SYNTHESIS_COLORS = {
+  emerald: { section: "border-emerald-200 bg-emerald-50/60", badge: "bg-emerald-100 text-emerald-800", title: "text-emerald-900", sub: "text-emerald-700" },
+  sky: { section: "border-sky-200 bg-sky-50/60", badge: "bg-sky-100 text-sky-800", title: "text-sky-900", sub: "text-sky-700" },
+  amber: { section: "border-amber-200 bg-amber-50/60", badge: "bg-amber-100 text-amber-800", title: "text-amber-900", sub: "text-amber-700" },
+};
+
+function SynthesisSection({ title, subtitle, points, color }: {
+  title: string;
+  subtitle: string;
+  points: SynthesisPoint[];
+  color: keyof typeof SYNTHESIS_COLORS;
+}) {
+  const c = SYNTHESIS_COLORS[color];
+  return (
+    <div className={`rounded-lg border p-4 ${c.section}`}>
+      <div className="mb-3">
+        <h3 className={`text-sm font-semibold ${c.title}`}>{title}</h3>
+        <p className={`text-xs mt-0.5 ${c.sub}`}>{subtitle}</p>
+      </div>
+      <ul className="space-y-3">
+        {points.map((point, i) => (
+          <li key={i}>
+            <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+              <span className="text-sm font-medium text-slate-800">{point.area}</span>
+              {point.providers.map((p) => (
+                <span key={p} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>{p}</span>
+              ))}
+            </div>
+            <p className="text-sm text-slate-600">{point.description}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ChatContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -357,6 +393,10 @@ export function ChatContent() {
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
+  const [synthesis, setSynthesis] = useState<ProviderSynthesis | null>(null);
+  const [showSynthesisModal, setShowSynthesisModal] = useState(false);
+  const [synthesisFetching, setSynthesisFetching] = useState(false);
+  const [synthesisError, setSynthesisError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -518,8 +558,43 @@ export function ChatContent() {
   const currentRunLabel = runLabel(result);
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
-  const usedProviders = new Set(runsForDropdown.map((r) => r.llm_provider ?? "openai"));
+  const usedProviders = new Set<string>(runsForDropdown.map((r) => r.llm_provider ?? "openai"));
   const availableOtherProviders = configuredProviders.filter((p) => !usedProviders.has(p));
+
+  // Runs with the same posture as the current run (different providers) — synthesis candidates
+  const samePostureSiblings = runsForDropdown.filter(
+    (r) => r.intake.posture === result.intake.posture && r.run_id !== result.run_id && r.status === "complete"
+  );
+  const canSynthesize = samePostureSiblings.length >= 1 && result.status === "complete";
+
+  // Load cached synthesis from current run if available
+  useEffect(() => {
+    if (result?.synthesis) setSynthesis(result.synthesis);
+  }, [result?.run_id]);
+
+  async function handleFetchSynthesis() {
+    if (!result) return;
+    setSynthesisError(null);
+    setSynthesisFetching(true);
+    try {
+      const res = await fetch("/api/decision/run/synthesis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision_id: result.decision_id, posture: result.intake.posture }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSynthesisError(data.error || "Failed to generate synthesis");
+        return;
+      }
+      setSynthesis((data as { synthesis: ProviderSynthesis }).synthesis);
+      setShowSynthesisModal(true);
+    } catch (err) {
+      setSynthesisError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setSynthesisFetching(false);
+    }
+  }
 
   async function handleRerunPosture() {
     if (!result) return;
@@ -612,6 +687,27 @@ export function ChatContent() {
                 onRerun={(newRunId) => router.push(`/run/chat?run_id=${newRunId}`)}
               />
             )}
+            {canSynthesize && (
+              <button
+                type="button"
+                onClick={() => synthesis ? setShowSynthesisModal(true) : handleFetchSynthesis()}
+                disabled={synthesisFetching}
+                className="inline-flex items-center gap-1.5 rounded-md border border-violet-300 bg-violet-50 px-2.5 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-1 disabled:opacity-50"
+              >
+                {synthesisFetching ? (
+                  <>
+                    <svg className="animate-spin h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Comparing…
+                  </>
+                ) : synthesis ? "View comparison" : "Compare analyses"}
+              </button>
+            )}
+            {synthesisError && (
+              <span className="text-xs text-red-600">{synthesisError}</span>
+            )}
             <Link
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
@@ -627,6 +723,78 @@ export function ChatContent() {
           </div>
         </div>
       </header>
+
+      {/* Modal: Cross-provider synthesis */}
+      {showSynthesisModal && synthesis && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => setShowSynthesisModal(false)} />
+          <div className="relative z-10 w-full max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl my-8">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">Cross-provider comparison</h2>
+                <p className="mt-0.5 text-sm text-slate-500">
+                  {synthesis.providers.map((p) => providerLabel(p)).join(", ")} · {new Date(synthesis.generated_at).toLocaleString()}
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowSynthesisModal(false)} className="rounded p-1 text-slate-400 hover:text-slate-600">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                </svg>
+              </button>
+            </div>
+            <div className="px-6 py-5 space-y-6">
+              {/* Overall summary */}
+              <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
+
+              {/* Consensus */}
+              {synthesis.consensus.length > 0 && (
+                <SynthesisSection
+                  title="Consensus"
+                  subtitle="All (or nearly all) providers agree"
+                  points={synthesis.consensus}
+                  color="emerald"
+                />
+              )}
+
+              {/* Majority view */}
+              {synthesis.majority_view.length > 0 && (
+                <SynthesisSection
+                  title="Majority view"
+                  subtitle="Most providers raised this — one didn't"
+                  points={synthesis.majority_view}
+                  color="sky"
+                />
+              )}
+
+              {/* Minority opinions */}
+              {synthesis.minority_opinions.length > 0 && (
+                <SynthesisSection
+                  title="Minority opinions"
+                  subtitle="Only one provider raised this — worth a closer look"
+                  points={synthesis.minority_opinions}
+                  color="amber"
+                />
+              )}
+            </div>
+            <div className="flex justify-between items-center border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => { setSynthesis(null); handleFetchSynthesis(); }}
+                className="text-sm text-slate-500 hover:text-slate-700 underline"
+              >
+                Regenerate
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSynthesisModal(false)}
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Run with different posture */}
       {showRerunModal && (

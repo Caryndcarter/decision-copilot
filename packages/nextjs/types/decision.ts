@@ -162,6 +162,33 @@ export interface DecisionBrief {
   next_steps: string[];
 }
 
+// ============================================
+// 6) ProviderSynthesis (cross-provider comparison)
+// ============================================
+
+export interface SynthesisPoint {
+  area: string;
+  description: string;
+  /** Which provider(s) raised this point */
+  providers: LLMProviderName[];
+}
+
+export interface ProviderSynthesis {
+  generated_at: string;
+  /** Run IDs that were included */
+  run_ids: string[];
+  /** Providers included */
+  providers: LLMProviderName[];
+  /** Overall narrative across all providers */
+  overall_summary: string;
+  /** Points all (or nearly all) providers agree on */
+  consensus: SynthesisPoint[];
+  /** Points raised by a majority but not all */
+  majority_view: SynthesisPoint[];
+  /** Points raised by only one provider — notable outliers */
+  minority_opinions: SynthesisPoint[];
+}
+
 export interface DecisionRunResult {
   decision_id: string;
   /** Unique identifier for this specific run (supports multiple posture reruns) */
@@ -187,4 +214,6 @@ export interface DecisionRunResult {
   chat_messages?: { role: "user" | "assistant"; content: string }[];
   /** LLM provider used for this run (lenses, brief, chat). Defaults to openai when missing. */
   llm_provider?: LLMProviderName;
+  /** Cross-provider synthesis (stored when generated, shared across sibling runs) */
+  synthesis?: ProviderSynthesis;
 }
