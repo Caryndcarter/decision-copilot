@@ -6,15 +6,18 @@ import { useCallback, useEffect, useImperativeHandle, useRef, forwardRef } from 
 
 /** Convert string[] to Tiptap doc with bullet list */
 function itemsToContent(items: string[]) {
-  const listItems = (items.length ? items : [""]).map((text) => ({
-    type: "listItem" as const,
-    content: [
-      {
-        type: "paragraph" as const,
-        content: text.trim() ? [{ type: "text" as const, text }] : [],
-      },
-    ],
-  }));
+  const listItems = (items.length ? items : [""]).map((item) => {
+    const text = typeof item === "string" ? item : JSON.stringify(item);
+    return {
+      type: "listItem" as const,
+      content: [
+        {
+          type: "paragraph" as const,
+          content: text.trim() ? [{ type: "text" as const, text }] : [],
+        },
+      ],
+    };
+  });
   return {
     type: "doc" as const,
     content: [

@@ -22,6 +22,7 @@ const POSTURES = [
 const LLM_PROVIDERS = [
   { value: "openai", label: "OpenAI" },
   { value: "anthropic", label: "Anthropic" },
+  { value: "gemini", label: "Google Gemini" },
 ] as const;
 
 const DEMO_SCENARIOS = [
@@ -93,7 +94,8 @@ export default function IntakePage() {
       .then((res) => res.json())
       .then((data: { providers?: string[] }) => {
         const list = Array.isArray(data?.providers) ? data.providers : [];
-        const valid = list.filter((p): p is ProviderValue => p === "openai" || p === "anthropic");
+        const validValues = LLM_PROVIDERS.map((p) => p.value) as string[];
+        const valid = list.filter((p): p is ProviderValue => validValues.includes(p));
         setAvailableProviders(valid.length > 0 ? valid : ["openai"]);
         setLlmProvider((prev) => (valid.includes(prev) ? prev : (valid[0] ?? "openai")));
       })

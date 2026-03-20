@@ -24,9 +24,14 @@ function postureLabel(posture: string): string {
   return POSTURE_LABELS[posture] ?? posture.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function providerLabel(provider: string | undefined): string {
+  if (provider === "anthropic") return "Anthropic";
+  if (provider === "gemini") return "Google Gemini";
+  return "OpenAI";
+}
+
 function runLabel(r: DecisionRunResult): string {
-  const provider = r.llm_provider === "anthropic" ? "Anthropic" : "OpenAI";
-  return `${postureLabel(r.intake.posture)} — ${provider}`;
+  return `${postureLabel(r.intake.posture)} — ${providerLabel(r.llm_provider)}`;
 }
 
 const POSTURES: Posture[] = ["explore", "pressure_test", "surface_risks", "generate_alternatives"];
@@ -227,16 +232,23 @@ function AnsweredQuestionsSidebar({
 
 function RunWithDifferentAIButton({
   result,
+  availableProviders,
   onRerun,
 }: {
   result: DecisionRunResult;
+  availableProviders: string[];
   onRerun: (newRunId: string) => void;
 }) {
   const [showModal, setShowModal] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState(availableProviders[0] ?? "openai");
+
+  useEffect(() => {
+    if (availableProviders.length > 0 && !availableProviders.includes(selectedProvider)) {
+      setSelectedProvider(availableProviders[0]);
+    }
+  }, [availableProviders]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const otherProvider = result.llm_provider === "anthropic" ? "openai" : "anthropic";
-  const otherLabel = otherProvider === "anthropic" ? "Anthropic" : "OpenAI";
 
   async function handleRerun() {
     setError(null);
@@ -245,7 +257,7 @@ function RunWithDifferentAIButton({
       const res = await fetch("/api/decision/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "rerun_provider", run_id: result.run_id, llm_provider: otherProvider }),
+        body: JSON.stringify({ type: "rerun_provider", run_id: result.run_id, llm_provider: selectedProvider }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -276,9 +288,23 @@ function RunWithDifferentAIButton({
           <div className="relative z-10 w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-900">Run with different AI</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Re-run the same analysis (same posture and clarifications) using {otherLabel} instead of{" "}
-              {result.llm_provider === "anthropic" ? "Anthropic" : "OpenAI"}.
+              Re-run the same analysis (same posture and clarifications) using a different AI provider.
             </p>
+            <div className="mt-4">
+              <label htmlFor="rerun-provider" className="block text-sm font-medium text-slate-700">
+                AI provider
+              </label>
+              <select
+                id="rerun-provider"
+                value={selectedProvider}
+                onChange={(e) => setSelectedProvider(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              >
+                {availableProviders.map((p) => (
+                  <option key={p} value={p}>{providerLabel(p)}</option>
+                ))}
+              </select>
+            </div>
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
             <div className="mt-6 flex justify-end gap-2">
               <button
@@ -294,7 +320,15 @@ function RunWithDifferentAIButton({
                 disabled={submitting}
                 className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
               >
-                {submitting ? "Running…" : `Run with ${otherLabel}`}
+                {submitting ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Running…
+                  </span>
+                ) : `Run with ${providerLabel(selectedProvider)}`}
               </button>
             </div>
           </div>
@@ -322,7 +356,7 @@ export function ChatContent() {
   const [rerunLeaningDirection, setRerunLeaningDirection] = useState("");
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
-  const [canSwitchProvider, setCanSwitchProvider] = useState(false);
+  const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   // Variant state
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [variantCreated, setVariantCreated] = useState<string | null>(null); // variant label
@@ -338,10 +372,9 @@ export function ChatContent() {
     fetch("/api/decision/providers")
       .then((res) => res.json())
       .then((data: { providers?: string[] }) => {
-        const list = Array.isArray(data?.providers) ? data.providers : [];
-        setCanSwitchProvider(list.includes("openai") && list.includes("anthropic"));
+        setConfiguredProviders(Array.isArray(data?.providers) ? data.providers : []);
       })
-      .catch(() => setCanSwitchProvider(false));
+      .catch(() => setConfiguredProviders([]));
   }, []);
 
   useEffect(() => {
@@ -515,6 +548,8 @@ export function ChatContent() {
     : null;
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
+  const usedProviders = new Set(runsForDropdown.map((r) => r.llm_provider ?? "openai"));
+  const availableOtherProviders = configuredProviders.filter((p) => !usedProviders.has(p));
 
   async function handleRerunPosture() {
     if (!result) return;
@@ -665,9 +700,10 @@ export function ChatContent() {
             >
               Run with different posture
             </button>
-            {canSwitchProvider && (
+            {availableOtherProviders.length > 0 && (
               <RunWithDifferentAIButton
                 result={result}
+                availableProviders={availableOtherProviders}
                 onRerun={(newRunId) => router.push(`/run/chat?run_id=${newRunId}`)}
               />
             )}
@@ -749,7 +785,15 @@ export function ChatContent() {
                 disabled={rerunSubmitting || availablePostures.length === 0 || (rerunPosture === "pressure_test" && !rerunLeaningDirection.trim())}
                 className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
               >
-                {rerunSubmitting ? "Running…" : "Run analysis"}
+                {rerunSubmitting ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Running…
+                  </span>
+                ) : "Run analysis"}
               </button>
             </div>
           </div>

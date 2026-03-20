@@ -14,5 +14,8 @@ export async function GET(): Promise<NextResponse<{ providers: LLMProviderName[]
   if (process.env.ANTHROPIC_API_KEY?.trim()) {
     providers.push("anthropic");
   }
+  if (process.env.GEMINI_API_KEY?.trim()) {
+    providers.push("gemini");
+  }
   return NextResponse.json({ providers });
 }

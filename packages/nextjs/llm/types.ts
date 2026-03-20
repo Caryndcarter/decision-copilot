@@ -5,7 +5,7 @@
  * Do not import from client/UI code.
  */
 
-export type LLMProvider = "openai" | "anthropic";
+export type LLMProvider = "openai" | "anthropic" | "gemini";
 
 export interface LLMMessage {
   role: "system" | "user" | "assistant";

@@ -27,7 +27,7 @@ export type DecisionRunStatus =
   | "complete";
 
 /** Which LLM provider was used for this run (lenses, brief, chat). */
-export type LLMProviderName = "openai" | "anthropic";
+export type LLMProviderName = "openai" | "anthropic" | "gemini";
 
 // ============================================
 // 1) DecisionIntake (user → system)
