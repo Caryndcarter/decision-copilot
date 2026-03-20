@@ -77,9 +77,11 @@ export async function run(
     temperature: options.temperature ?? 0.7,
   };
 
-  // Request JSON output when a schema is provided
+  // Request structured JSON output. responseMimeType alone only ensures JSON is returned;
+  // responseSchema additionally enforces the field names and types.
   if (options.schema) {
     generationConfig.responseMimeType = "application/json";
+    generationConfig.responseSchema = options.schema;
   }
 
   const requestBody: Record<string, unknown> = {
