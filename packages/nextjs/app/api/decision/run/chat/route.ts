@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { getRun, replaceRun } from "@/lib/db/runs";
+import {
+  clampResearchSections,
+  fallbackResearchSections,
+  isMeaningfulResearchText,
+  splitResearchStructuredResponse,
+  summarizeForResearchChat,
+} from "@/lib/research-structured-response";
 import { getClient } from "@/llm";
-import type { DecisionRunResult, LensQuestion, DecisionBrief, ProviderSynthesis } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, DecisionBrief, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 
 /** Optional override so chat can use current questions/answers (e.g. sidebar edits only in sessionStorage) */
 interface ClarificationContextOverride {
@@ -142,6 +150,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       variant_id,
       decision_brief_override,
       synthesis,
+      research_starter,
     } = body as {
       run_id?: string;
       messages?: { role: "user" | "assistant"; content: string }[];
@@ -152,6 +161,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       /** Client can pass current brief to ensure LLM sees latest edits (not just DB state) */
       decision_brief_override?: DecisionBrief;
       synthesis?: ProviderSynthesis;
+      /** When the user sent an unchanged demo research starter prompt */
+      research_starter?: { label: string; group_title?: string };
     };
 
     if (!run_id?.trim()) {
@@ -192,20 +203,52 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
     const context = buildRunContext(contextRun, clarificationOverride, synthesis);
+    const researchTurn = Boolean(research_starter?.label?.trim());
 
-    // Allow format suggestions when run is complete or pending_brief
-    const formatSuggestionInstruction = (run.status === "complete" || run.status === "pending_brief")
-      ? `
+    const analysisOnlySystem = (() => {
+      // Allow format suggestions when run is complete or pending_brief
+      const formatSuggestionInstruction = (run.status === "complete" || run.status === "pending_brief")
+        ? `
 
 When the user asks to add a section, view, or format change (e.g. timeline, cost breakdown, milestones, comparison table):
 1. First describe in 1–3 sentences what you would add and why it would help (e.g. "I'll add a timeline section that shows key milestones and target dates so you can see the sequence of steps." or "A cost breakdown by phase would clarify where the main spend falls."). The user should see this description before deciding to create the variant.
 2. Then on a new line include exactly: [SUGGEST_FORMAT: <one short phrase for the format instruction, e.g. "Timeline of key milestones" or "Cost breakdown by phase">]
 Do not respond with only "Good suggestion" or only the format marker. For any other questions, do not include [SUGGEST_FORMAT].`
-      : "";
-
-    const systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.${formatSuggestionInstruction}
+        : "";
+      return `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.${formatSuggestionInstruction}
 
 ${context}`;
+    })();
+
+    const researchSystemPreamble = `You are a research assistant helping someone who is working through a decision. Their message is a **research-style** request (often from a preset starter).
+
+**Scope:** You are **not** limited to the decision analysis below. Draw on general knowledge: industry patterns, migration or rollout approaches, common risks, vendor or product ecosystem context, and what kinds of public material typically helps (official docs, engineering blogs, case studies, community write-ups). Do **not** refuse the topic as outside the provided context.
+
+**No live web:** You cannot browse the web or verify current pages. Do not fabricate specific URLs or "I read article X" claims. Offer concrete search queries, categories of sources to open, or well-known documentation areas; say when the user should confirm dates or details themselves.
+
+**Grounding:** Use the decision context below to tailor examples and connect findings to their risks, stakeholders, constraints, and open questions when relevant.
+
+${context}`;
+
+    const researchFormatBlock = `
+
+## Research reply format (required for this turn)
+The user sent a **research-style** request (from a preset starter).
+
+**Part 1 — Main answer (markdown, before the delimiter):** Write your **complete** response here: findings, reasoning, caveats, and how to find or validate sources. This is the **only** place for full narrative—the reader treats this as the primary write-up. Do not hold back detail here because of Part 2.
+
+**Part 2 — After the main answer:** On its own line, output exactly:
+RESEARCH_SECTIONS_JSON
+Then one raw JSON object (no markdown code fence) with this exact shape:
+{"sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
+
+Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of suggested search queries or resource types, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"sections":[]}
+
+Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JSON inside Part 1.`;
+
+    const systemContent = researchTurn
+      ? researchSystemPreamble + researchFormatBlock
+      : analysisOnlySystem;
 
     const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: systemContent },
@@ -214,16 +257,64 @@ ${context}`;
     ];
 
     const client = getClient(run.llm_provider ?? "openai");
-    const response = await client.run(chatMessages, { temperature: 0.5, maxTokens: 1024 });
+    const response = await client.run(chatMessages, {
+      temperature: 0.5,
+      maxTokens: researchTurn ? 2048 : 1024,
+    });
+
+    const { displayContent, supplementarySections, jsonTrailerOk } = splitResearchStructuredResponse(response.content);
+    const fullAnswerText = displayContent.trim() || response.content.trim();
+
+    let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
+    let assistantMessage: {
+      role: "assistant";
+      content: string;
+      research_completion_id?: string;
+    };
+
+    if (researchTurn && research_starter) {
+      const research_id = randomUUID();
+      const mainProse = displayContent.trim();
+      const sectionsToStore = jsonTrailerOk
+        ? clampResearchSections(supplementarySections ?? [])
+        : clampResearchSections(fallbackResearchSections(fullAnswerText));
+      const entry: ResearchCompletion = {
+        research_id,
+        label: research_starter.label.trim(),
+        ...(research_starter.group_title?.trim()
+          ? { group_title: research_starter.group_title.trim() }
+          : {}),
+        completed_at: new Date().toISOString(),
+        ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),
+        ...(jsonTrailerOk && isMeaningfulResearchText(mainProse) ? { main_answer: mainProse } : {}),
+      };
+      research_completions = [...research_completions, entry];
+      const summary = summarizeForResearchChat(
+        fullAnswerText,
+        jsonTrailerOk ? supplementarySections : null
+      );
+      assistantMessage = {
+        role: "assistant",
+        content: summary,
+        research_completion_id: research_id,
+      };
+    } else {
+      assistantMessage = { role: "assistant", content: fullAnswerText };
+    }
 
     const updatedMessages = [
       ...(run.chat_messages ?? []),
       { role: "user" as const, content: newMessage.trim() },
-      { role: "assistant" as const, content: response.content },
+      assistantMessage,
     ];
-    await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages });
 
-    return NextResponse.json({ content: response.content });
+    await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages, research_completions });
+
+    return NextResponse.json({
+      content: assistantMessage.content,
+      research_completion_id: assistantMessage.research_completion_id,
+      research_completions,
+    });
   } catch (error) {
     console.error("Decision run chat error:", error);
     const message = error instanceof Error ? error.message : "";
