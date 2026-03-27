@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useCallback, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
+import { useEffect, useCallback, useImperativeHandle, useMemo, useRef, useState, forwardRef } from "react";
 
 function textToContent(text: string) {
   return {
@@ -45,6 +45,9 @@ export const ClarificationAnswerEditor = forwardRef<
   { value, onChange, className = "", editorKey, variant = "default" },
   ref
 ) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const extensions = useMemo(
     () => [StarterKit.configure({ bulletList: false, orderedList: false, listItem: false })],
     [],
@@ -68,7 +71,7 @@ export const ClarificationAnswerEditor = forwardRef<
       extensions,
       content: initialContent,
       editable: true,
-      immediatelyRender: true,
+      immediatelyRender: false,
       editorProps,
     },
     [editorKey, value],
@@ -89,11 +92,17 @@ export const ClarificationAnswerEditor = forwardRef<
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const wrapper = wrapperRef.current;
-    if (!wrapper || !editor) return;
-    const focus = () => { if (!editor.isDestroyed) editor.view.focus(); };
-    wrapper.addEventListener("mousedown", focus);
-    return () => wrapper.removeEventListener("mousedown", focus);
+    if (!editor) return;
+    const editorDom = editor.view.dom as HTMLElement;
+    const focus = (e: MouseEvent) => {
+      if (!editorDom.contains(e.target as Node)) return;
+      if (!editor.isDestroyed) {
+        editor.commands.focus();
+        editorDom.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("mousedown", focus, true);
+    return () => document.removeEventListener("mousedown", focus, true);
   }, [editor]);
 
   useEffect(() => {
@@ -104,7 +113,7 @@ export const ClarificationAnswerEditor = forwardRef<
     return () => wrapper.removeEventListener("keydown", stop, true);
   }, []);
 
-  if (!editor) {
+  if (!mounted || !editor) {
     return (
       <div className={`animate-pulse rounded border border-slate-200 bg-slate-50 px-3 py-2 ${className}`}>
         <p className="text-sm text-slate-500">Loading editor…</p>

@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from "react";
 
 /** Convert string[] to Tiptap doc with bullet list */
 function itemsToContent(items: string[]) {
@@ -73,6 +73,9 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
   },
   ref
 ) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
 
@@ -94,7 +97,7 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
       extensions,
       content: initialContent,
       editable,
-      immediatelyRender: true,
+      immediatelyRender: false,
       editorProps,
     },
     [editorKey, itemsSignature],
@@ -125,17 +128,23 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
 
   useImperativeHandle(ref, () => ({ getItems }), [getItems]);
 
-  // Native listeners — more reliable than React synthetic events for TipTap interaction.
-  // mousedown: focus the editor on any click in the wrapper (React capture handlers fire too late).
-  // keydown capture: stop keys from escaping the wrapper before any other listener sees them.
+  // Document-level capture listener: fires before any other handler, so ProseMirror
+  // can never preventDefault() our focus call away. Only acts when the click target
+  // is inside this editor's DOM node.
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const wrapper = wrapperRef.current;
-    if (!wrapper || !editor || !editable) return;
-    const focus = () => { if (!editor.isDestroyed) editor.view.focus(); };
-    wrapper.addEventListener("mousedown", focus);
-    return () => wrapper.removeEventListener("mousedown", focus);
+    if (!editor || !editable) return;
+    const editorDom = editor.view.dom as HTMLElement;
+    const focus = (e: MouseEvent) => {
+      if (!editorDom.contains(e.target as Node)) return;
+      if (!editor.isDestroyed) {
+        editor.commands.focus();
+        editorDom.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("mousedown", focus, true);
+    return () => document.removeEventListener("mousedown", focus, true);
   }, [editor, editable]);
 
   useEffect(() => {
@@ -146,7 +155,7 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
     return () => wrapper.removeEventListener("keydown", stop, true);
   }, []);
 
-  if (!editor) {
+  if (!mounted || !editor) {
     return (
       <div className={`animate-pulse rounded border border-slate-200 bg-slate-50 p-3 ${className}`}>
         <p className="text-sm text-slate-500">Loading editor…</p>
