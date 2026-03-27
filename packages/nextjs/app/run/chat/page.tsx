@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { DecisionRunResult, LensQuestion, Posture, DecisionBrief } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, Posture, DecisionBrief, ProviderSynthesis, SynthesisPoint } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
 import { ResultChat } from "../result-chat";
@@ -22,6 +22,12 @@ const POSTURE_LABELS: Record<string, string> = {
 
 function postureLabel(posture: string): string {
   return POSTURE_LABELS[posture] ?? posture.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function statusTextColor(status: string): string {
+  if (status === "complete" || status === "pending_brief") return "text-emerald-700";
+  if (status === "awaiting_clarification" || status === "processing_clarification") return "text-amber-600";
+  return "text-slate-600";
 }
 
 function providerLabel(provider: string | undefined): string {
@@ -338,6 +344,54 @@ function RunWithDifferentAIButton({
   );
 }
 
+const SYNTHESIS_COLORS = {
+  emerald: { section: "border-emerald-200 bg-emerald-50/60", badge: "bg-emerald-100 text-emerald-800", title: "text-emerald-900", sub: "text-emerald-700" },
+  sky: { section: "border-sky-200 bg-sky-50/60", badge: "bg-sky-100 text-sky-800", title: "text-sky-900", sub: "text-sky-700" },
+  amber: { section: "border-amber-200 bg-amber-50/60", badge: "bg-amber-100 text-amber-800", title: "text-amber-900", sub: "text-amber-700" },
+};
+
+function SynthesisSection({ title, subtitle, points, color, providerRunIds }: {
+  title: string;
+  subtitle: string;
+  points: SynthesisPoint[];
+  color: keyof typeof SYNTHESIS_COLORS;
+  providerRunIds: Record<string, string>;
+}) {
+  const c = SYNTHESIS_COLORS[color];
+  return (
+    <div className={`rounded-lg border p-4 ${c.section}`}>
+      <div className="mb-3">
+        <h3 className={`text-sm font-semibold ${c.title}`}>{title}</h3>
+        <p className={`text-xs mt-0.5 ${c.sub}`}>{subtitle}</p>
+      </div>
+      <ul className="space-y-3">
+        {points.map((point, i) => (
+          <li key={i}>
+            <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+              <span className="text-sm font-medium text-slate-800">{point.area}</span>
+              {point.providers.map((p) => {
+                const runId = providerRunIds[p];
+                return runId ? (
+                  <Link
+                    key={p}
+                    href={`/run/chat?run_id=${runId}`}
+                    className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge} hover:opacity-75 underline underline-offset-2`}
+                  >
+                    {p}
+                  </Link>
+                ) : (
+                  <span key={p} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>{p}</span>
+                );
+              })}
+            </div>
+            <p className="text-sm text-slate-600">{point.description}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ChatContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -367,6 +421,9 @@ export function ChatContent() {
   const [createdVariantFromBlock, setCreatedVariantFromBlock] = useState(false);
   // Track current brief (including unsaved edits) for chat context
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
+  const [synthesis, setSynthesis] = useState<ProviderSynthesis | null>(null);
+  const [synthesisFetching, setSynthesisFetching] = useState(false);
+  const [synthesisError, setSynthesisError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/decision/providers")
@@ -425,6 +482,11 @@ export function ChatContent() {
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
+  // Load cached synthesis from current run if available; clear if run has none (e.g. switched posture)
+  useEffect(() => {
+    setSynthesis(result?.synthesis ?? null);
+  }, [result?.run_id]);
+
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
   useEffect(() => {
     if (!result?.decision_id) return;
@@ -441,38 +503,25 @@ export function ChatContent() {
   useEffect(() => {
     if (!result) return;
 
-    const questions = result.clarification_questions ?? [];
-    const hasPendingClarification = result.clarification_needed && questions.length > 0;
-
-    if (hasPendingClarification) {
-      // Still awaiting clarification - show questions without answers
+    prevRunIdRef.current = result.run_id;
+    const questions = result.clarification_questions?.length ? result.clarification_questions : null;
+    if (questions) {
       setLastClarificationQuestions(questions);
-      prevRunIdRef.current = result.run_id;
-    } else if (questions.length > 0 && result.clarifications?.length) {
-      // Clarification was submitted - restore questions and answers from run data
-      const lastClar = result.clarifications[result.clarifications.length - 1];
-      if (lastClar?.answers?.length) {
-        const answersMap: ClarificationAnswersMap = {};
-        lastClar.answers.forEach((a) => {
-          answersMap[questionKey({ lens: a.lens, question_id: a.question_id })] = a.answer;
-        });
-        setLastClarificationQuestions(questions);
-        setLastClarificationAnswers(answersMap);
-      }
-      prevRunIdRef.current = result.run_id;
-    } else {
-      // Try sessionStorage snapshot as fallback
-      if (prevRunIdRef.current !== result.run_id) {
-        prevRunIdRef.current = result.run_id;
-      }
+      // Prefer sessionStorage snapshot (has latest edits), fall back to persisted clarifications on the run
       const snapshot = getStoredSnapshot(result.run_id);
-      if (snapshot?.questions?.length && snapshot.answers && Object.keys(snapshot.answers).length > 0) {
-        setLastClarificationQuestions(snapshot.questions);
+      if (snapshot?.answers && Object.keys(snapshot.answers).length > 0) {
         setLastClarificationAnswers(snapshot.answers);
-      } else {
-        setLastClarificationQuestions(null);
-        setLastClarificationAnswers(null);
+      } else if (result.clarifications?.length) {
+        const last = result.clarifications[result.clarifications.length - 1];
+        const answersMap: ClarificationAnswersMap = {};
+        for (const a of last.answers) {
+          answersMap[`${a.lens}-${a.question_id}`] = a.answer as string | number | boolean;
+        }
+        setLastClarificationAnswers(Object.keys(answersMap).length ? answersMap : null);
       }
+    } else {
+      setLastClarificationQuestions(null);
+      setLastClarificationAnswers(null);
     }
   }, [result]);
 
@@ -538,18 +587,64 @@ export function ChatContent() {
     lastClarificationAnswers &&
     Object.keys(lastClarificationAnswers).length > 0;
 
-  // Always include current run in dropdown; merge in if missing (e.g. freshly created run not yet in list)
+  // Always include current run in dropdown; merge in if missing (e.g. freshly created run not yet in list).
+  // Replace the current run's entry with live `result` so status color reflects latest state without waiting for a refetch.
   const runsList = otherRuns.length > 0 ? otherRuns : (result ? [result] : []);
   const hasCurrent = result && runsList.some((r) => r.run_id === result.run_id);
-  const runsForDropdown = hasCurrent ? runsList : result ? [result, ...runsList] : runsList;
+  const runsForDropdownBase = hasCurrent ? runsList : result ? [result, ...runsList] : runsList;
+  const runsForDropdown = result
+    ? runsForDropdownBase.map((r) => r.run_id === result.run_id ? result : r)
+    : runsForDropdownBase;
   const currentRunLabel = runLabel(result);
   const activeVariant = activeVariantId
     ? result.variants?.find((v) => v.variant_id === activeVariantId)
     : null;
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
-  const usedProviders = new Set(runsForDropdown.map((r) => r.llm_provider ?? "openai"));
+  const usedProviders = new Set<string>(
+    runsForDropdown
+      .filter((r) => r.intake.posture === result.intake.posture)
+      .map((r) => r.llm_provider ?? "openai")
+  );
   const availableOtherProviders = configuredProviders.filter((p) => !usedProviders.has(p));
+
+  // Runs with the same posture as the current run (different providers) — synthesis candidates.
+  // Include any run with analysis available (draft or final), not just complete ones.
+  const hasAnalysis = (r: DecisionRunResult) =>
+    (r.lens_outputs?.length ?? 0) > 0 || (r.lens_outputs_first_draft?.length ?? 0) > 0;
+  const samePostureSiblings = runsForDropdown.filter(
+    (r) => r.intake.posture === result.intake.posture && r.run_id !== result.run_id && hasAnalysis(r)
+  );
+  const canSynthesize = samePostureSiblings.length >= 1 && hasAnalysis(result);
+  const synthesisProviderRunIds: Record<string, string> = synthesis
+    ? Object.fromEntries(synthesis.providers.map((p, i) => [providerLabel(p), synthesis.run_ids[i]]))
+    : {};
+
+  async function handleFetchSynthesis(force = false) {
+    if (!result) return;
+    setSynthesisError(null);
+    setSynthesisFetching(true);
+    try {
+      const res = await fetch("/api/decision/run/synthesis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision_id: result.decision_id, posture: result.intake.posture, ...(force && { force: true }) }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSynthesisError(data.error || "Failed to generate synthesis");
+        return;
+      }
+      setSynthesis((data as { synthesis: ProviderSynthesis }).synthesis);
+      setTimeout(() => {
+        document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    } catch (err) {
+      setSynthesisError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setSynthesisFetching(false);
+    }
+  }
 
   async function handleRerunPosture() {
     if (!result) return;
@@ -655,7 +750,7 @@ export function ChatContent() {
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis <span className="font-medium text-slate-600">— {currentRunLabel}</span>
+            Decision analysis <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
           </h1>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Run switcher (posture + provider) */}
@@ -663,7 +758,7 @@ export function ChatContent() {
               <button
                 type="button"
                 onClick={() => setPostureDropdownOpen((o) => !o)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                className={`inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 ${statusTextColor(result.status)}`}
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
               >
@@ -681,7 +776,15 @@ export function ChatContent() {
                       <li key={r.run_id}>
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-sky-50 font-medium text-sky-800" : "text-slate-700 hover:bg-slate-50"}`}
+                          className={`block px-3 py-2 text-sm ${
+                            r.run_id === result.run_id ? "bg-sky-50 font-medium" : "hover:bg-slate-50"
+                          } ${
+                            r.status === "complete" || r.status === "pending_brief"
+                              ? "text-emerald-700"
+                              : r.status === "awaiting_clarification" || r.status === "processing_clarification"
+                              ? "text-amber-600"
+                              : "text-slate-700"
+                          }`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
                           {runLabel(r)}
@@ -696,7 +799,7 @@ export function ChatContent() {
             <button
               type="button"
               onClick={() => setShowRerunModal(true)}
-              className="rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
               Run with different posture
             </button>
@@ -706,6 +809,35 @@ export function ChatContent() {
                 availableProviders={availableOtherProviders}
                 onRerun={(newRunId) => router.push(`/run/chat?run_id=${newRunId}`)}
               />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (!canSynthesize) return;
+                synthesis
+                  ? document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  : handleFetchSynthesis();
+              }}
+              disabled={synthesisFetching}
+              title={!canSynthesize ? "Run this posture with at least one other AI provider to compare analyses" : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:opacity-50 ${
+                canSynthesize
+                  ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  : "border-slate-200 bg-white text-slate-400 cursor-not-allowed"
+              }`}
+            >
+              {synthesisFetching ? (
+                <>
+                  <svg className="animate-spin h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                  Comparing…
+                </>
+              ) : "Compare AI providers"}
+            </button>
+            {synthesisError && (
+              <span className="text-xs text-red-600">{synthesisError}</span>
             )}
             <Link
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
@@ -722,6 +854,7 @@ export function ChatContent() {
           </div>
         </div>
       </header>
+
 
       {/* Modal: Run with different posture */}
       {showRerunModal && (
@@ -870,6 +1003,63 @@ export function ChatContent() {
                 onBriefChange={setCurrentBrief}
               />
             )}
+
+            {/* Inline cross-provider synthesis */}
+            {synthesis && (
+              <div id="synthesis-section" className="mt-8 rounded-lg border border-violet-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between border-b border-violet-100 px-5 py-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">Cross-provider comparison</h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {synthesis.providers.map((p) => providerLabel(p)).join(", ")} · {new Date(synthesis.generated_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleFetchSynthesis(true)}
+                    disabled={synthesisFetching}
+                    className="text-xs text-slate-400 hover:text-slate-600 underline disabled:opacity-50"
+                  >
+                    Regenerate
+                  </button>
+                </div>
+                <div className="px-5 py-5 space-y-5">
+                  {synthesis.has_drafts && (
+                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
+                    </div>
+                  )}
+                  <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
+                  {synthesis.consensus.length > 0 && (
+                    <SynthesisSection
+                      title="Consensus"
+                      subtitle="All (or nearly all) providers agree"
+                      points={synthesis.consensus}
+                      color="emerald"
+                      providerRunIds={synthesisProviderRunIds}
+                    />
+                  )}
+                  {synthesis.majority_view.length > 0 && (
+                    <SynthesisSection
+                      title="Majority view"
+                      subtitle="Most providers raised this — one didn't"
+                      points={synthesis.majority_view}
+                      color="sky"
+                      providerRunIds={synthesisProviderRunIds}
+                    />
+                  )}
+                  {synthesis.minority_opinions.length > 0 && (
+                    <SynthesisSection
+                      title="Minority opinions"
+                      subtitle="Only one provider raised this — worth a closer look"
+                      points={synthesis.minority_opinions}
+                      color="amber"
+                      providerRunIds={synthesisProviderRunIds}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <aside className="min-w-0 lg:max-w-[380px]">
@@ -1008,6 +1198,7 @@ export function ChatContent() {
                     creatingVariant={creatingVariant}
                     variantId={activeVariantId ?? undefined}
                     decisionBrief={currentBrief ?? undefined}
+                    synthesis={synthesis}
                   />
                 </div>
               </div>

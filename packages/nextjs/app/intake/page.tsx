@@ -12,6 +12,15 @@ const SUBMITTING_STEPS = [
   "Preparing your brief…",
 ];
 
+const SUBMITTING_STEPS_ALL = [
+  "Running all three providers simultaneously…",
+  "Analyzing risks across providers…",
+  "Checking reversibility…",
+  "Considering stakeholders…",
+  "Preparing briefs…",
+  "Almost there…",
+];
+
 const POSTURES = [
   { value: "explore", label: "Explore" },
   { value: "pressure_test", label: "Pressure test" },
@@ -23,6 +32,7 @@ const LLM_PROVIDERS = [
   { value: "openai", label: "OpenAI" },
   { value: "anthropic", label: "Anthropic" },
   { value: "gemini", label: "Google Gemini" },
+  { value: "all", label: "All providers (simultaneous)" },
 ] as const;
 
 const DEMO_SCENARIOS = [
@@ -88,16 +98,17 @@ export default function IntakePage() {
   const router = useRouter();
   const showLeaningDirection = posture === "pressure_test";
 
-  // Only show AI providers that have API keys configured
+  // Only show AI providers that have API keys configured; add "all" when 2+ are available
   useEffect(() => {
     fetch("/api/decision/providers")
       .then((res) => res.json())
       .then((data: { providers?: string[] }) => {
         const list = Array.isArray(data?.providers) ? data.providers : [];
-        const validValues = LLM_PROVIDERS.map((p) => p.value) as string[];
-        const valid = list.filter((p): p is ProviderValue => validValues.includes(p));
-        setAvailableProviders(valid.length > 0 ? valid : ["openai"]);
-        setLlmProvider((prev) => (valid.includes(prev) ? prev : (valid[0] ?? "openai")));
+        const singleProviderValues = LLM_PROVIDERS.filter((p) => p.value !== "all").map((p) => p.value) as string[];
+        const valid = list.filter((p): p is ProviderValue => singleProviderValues.includes(p));
+        const withAll: ProviderValue[] = valid.length >= 2 ? [...valid, "all"] : valid;
+        setAvailableProviders(withAll.length > 0 ? withAll : ["openai"]);
+        setLlmProvider((prev) => (withAll.includes(prev) ? prev : (withAll[0] ?? "openai")));
       })
       .catch(() => setAvailableProviders(["openai"]));
   }, []);
@@ -117,7 +128,8 @@ export default function IntakePage() {
   useEffect(() => {
     if (!submitting) return;
     const interval = setInterval(() => {
-      setSubmittingStep((prev) => (prev + 1) % SUBMITTING_STEPS.length);
+      const steps = llmProvider === "all" ? SUBMITTING_STEPS_ALL : SUBMITTING_STEPS;
+      setSubmittingStep((prev) => (prev + 1) % steps.length);
     }, 3000);
     return () => clearInterval(interval);
   }, [submitting]);
@@ -144,7 +156,7 @@ export default function IntakePage() {
         body: JSON.stringify({ type: "intake", intake, llm_provider: llmProvider }),
       });
       const text = await res.text();
-      let data: { error?: string; run_id?: string };
+      let data: { error?: string; run_id?: string; runs?: { run_id: string }[]; primary_run_id?: string };
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
@@ -156,6 +168,16 @@ export default function IntakePage() {
         setError(data.error || `Request failed (${res.status})`);
         return;
       }
+
+      // "all providers" response: { runs: [...], primary_run_id: string }
+      if (data.runs && data.primary_run_id) {
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(data.runs[0]));
+        }
+        router.push(`/run/chat?run_id=${data.primary_run_id}`);
+        return;
+      }
+
       if (!data.run_id) {
         setError("Server returned an invalid response. Please try again.");
         return;
@@ -327,8 +349,8 @@ export default function IntakePage() {
 
           {submitting && (
             <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
-              <p className="font-medium">{SUBMITTING_STEPS[submittingStep]}</p>
-              <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
+              <p className="font-medium">{(llmProvider === "all" ? SUBMITTING_STEPS_ALL : SUBMITTING_STEPS)[submittingStep]}</p>
+              <p className="mt-1 text-sky-600">{llmProvider === "all" ? "Running 3 providers simultaneously — this may take 30–45 seconds." : "This usually takes 5–15 seconds."}</p>
             </div>
           )}
 
@@ -344,7 +366,7 @@ export default function IntakePage() {
                     className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
                     aria-hidden
                   />
-                  {SUBMITTING_STEPS[submittingStep]}
+                  {(llmProvider === "all" ? SUBMITTING_STEPS_ALL : SUBMITTING_STEPS)[submittingStep]}
                 </>
               ) : (
                 "Submit"

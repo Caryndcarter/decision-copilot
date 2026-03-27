@@ -27,8 +27,8 @@ import { getRun, getRunsByDecisionId, insertRun, replaceRun } from "@/lib/db/run
 interface InitialRunRequest {
   type: "intake";
   intake: Omit<DecisionIntake, "decision_id"> & { decision_id?: string };
-  /** LLM provider for this run (default: openai) */
-  llm_provider?: LLMProviderName;
+  /** LLM provider for this run (default: openai). Use "all" to run all configured providers simultaneously. */
+  llm_provider?: LLMProviderName | "all";
 }
 
 interface ClarificationRequest {
@@ -240,27 +240,17 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
-  const validationError = validateIntake(req.intake);
-  if (validationError) {
-    return NextResponse.json({ error: validationError }, { status: 400 });
-  }
-
-  const decision_id = req.intake.decision_id || randomUUID();
+/** Build and persist a single run for one provider. Shared by handleIntake and the "all" path. */
+async function buildSingleRun(
+  intake: DecisionIntake,
+  provider: LLMProviderName
+): Promise<DecisionRunResult> {
   const run_id = randomUUID();
 
-  const intake: DecisionIntake = {
-    ...req.intake,
-    decision_id,
-  } as DecisionIntake;
-
-  const provider = req.llm_provider ?? "openai";
-
-  // Run lenses to get initial analysis
   const lens_outputs = await runLenses(intake, [], provider);
 
   // Log what each lens returned for questions_to_answer_next (diagnostic for Anthropic returning [])
-  lens_outputs.forEach((out, i) => {
+  lens_outputs.forEach((out) => {
     const count = out.questions_to_answer_next?.length ?? 0;
     if (count === 0 && provider === "anthropic") {
       console.log("[Run] Lens", out.lens, "returned 0 questions_to_answer_next (provider: anthropic)");
@@ -296,7 +286,7 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
       : undefined;
 
   const result: DecisionRunResult = {
-    decision_id,
+    decision_id: intake.decision_id,
     run_id,
     status,
     intake,
@@ -312,7 +302,27 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
   };
 
   await insertRun(result);
+  return result;
+}
 
+async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
+  const validationError = validateIntake(req.intake);
+  if (validationError) {
+    return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  const decision_id = req.intake.decision_id || randomUUID();
+  const intake: DecisionIntake = { ...req.intake, decision_id } as DecisionIntake;
+
+  // "all" mode: run all three providers in parallel, same decision_id
+  if (req.llm_provider === "all") {
+    const providers: LLMProviderName[] = ["openai", "anthropic", "gemini"];
+    const runs = await Promise.all(providers.map((p) => buildSingleRun(intake, p)));
+    return NextResponse.json({ runs, primary_run_id: runs[0].run_id });
+  }
+
+  const provider = req.llm_provider ?? "openai";
+  const result = await buildSingleRun(intake, provider);
   return NextResponse.json(result);
 }
 

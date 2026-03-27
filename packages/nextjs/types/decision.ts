@@ -179,6 +179,35 @@ export interface RunVariant {
   created_at: string;
 }
 
+// ============================================
+// 6) ProviderSynthesis (cross-provider comparison)
+// ============================================
+
+export interface SynthesisPoint {
+  area: string;
+  description: string;
+  /** Which provider(s) raised this point */
+  providers: LLMProviderName[];
+}
+
+export interface ProviderSynthesis {
+  generated_at: string;
+  /** Run IDs that were included */
+  run_ids: string[];
+  /** Providers included */
+  providers: LLMProviderName[];
+  /** True if any participating run was a pre-clarification draft */
+  has_drafts: boolean;
+  /** Overall narrative across all providers */
+  overall_summary: string;
+  /** Points all (or nearly all) providers agree on */
+  consensus: SynthesisPoint[];
+  /** Points raised by a majority but not all */
+  majority_view: SynthesisPoint[];
+  /** Points raised by only one provider — notable outliers */
+  minority_opinions: SynthesisPoint[];
+}
+
 export interface DecisionRunResult {
   decision_id: string;
   /** Unique identifier for this specific run (supports multiple posture reruns) */
@@ -206,4 +235,6 @@ export interface DecisionRunResult {
   llm_provider?: LLMProviderName;
   /** Format variants of this analysis (same decision, different presentation) */
   variants?: RunVariant[];
+  /** Cross-provider synthesis (stored when generated, shared across sibling runs) */
+  synthesis?: ProviderSynthesis;
 }

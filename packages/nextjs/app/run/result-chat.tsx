@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { LensQuestion, DecisionBrief } from "@/types/decision";
+import type { LensQuestion, DecisionBrief, ProviderSynthesis } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 
 export interface ChatMessage {
@@ -71,9 +71,11 @@ export interface ResultChatProps {
   decisionBrief?: DecisionBrief;
   /** At send time, call to get the absolute latest brief from editors (overrides decisionBrief when provided) */
   getBriefForChat?: () => DecisionBrief | null | undefined;
+  /** Cross-provider synthesis to include in chat context */
+  synthesis?: ProviderSynthesis | null;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId, decisionBrief, getBriefForChat }: ResultChatProps) {
+export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, onAcceptFormatSuggestion, creatingVariant = false, variantId, decisionBrief, getBriefForChat, synthesis }: ResultChatProps) {
   // Track which suggestions have been accepted to prevent duplicate creation
   const [acceptedSuggestions, setAcceptedSuggestions] = useState<Set<string>>(new Set());
 
@@ -128,6 +130,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
         clarification_answers?: ClarificationAnswersMap;
         variant_id?: string;
         decision_brief_override?: DecisionBrief;
+        synthesis?: ProviderSynthesis;
       } = {
         run_id: runId,
         messages: messages,
@@ -144,6 +147,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
       if (briefToSend) {
         body.decision_brief_override = briefToSend;
       }
+      if (synthesis) body.synthesis = synthesis;
       const res = await fetch("/api/decision/run/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
