@@ -7,6 +7,8 @@ import type { ClarificationAnswersMap } from "./clarification-form";
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** Set for research-starter turns; full text is in Research output on the left */
+  research_completion_id?: string;
 }
 
 const CHAT_STORAGE_PREFIX = "decisionRunChat_";
@@ -132,6 +134,8 @@ export interface ResultChatProps {
   demoScenarioId?: DemoScenarioId | null;
   /** Called after a research starter exchange is saved on the run */
   onResearchCompletionsUpdated?: (completions: ResearchCompletion[]) => void;
+  /** Scroll to Research output and focus the completion (research-starter chat replies) */
+  onNavigateToResearch?: (researchCompletionId: string) => void;
 }
 
 export function ResultChat({
@@ -143,6 +147,7 @@ export function ResultChat({
   synthesis,
   demoScenarioId = null,
   onResearchCompletionsUpdated,
+  onNavigateToResearch,
 }: ResultChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const stored = getStoredChat(runId);
@@ -238,7 +243,11 @@ export function ResultChat({
         onResearchCompletionsUpdated?.(data.research_completions as ResearchCompletion[]);
       }
 
-      setMessages((prev) => [...prev, { role: "assistant", content: data.content }]);
+      const assistantMsg: ChatMessage = { role: "assistant", content: data.content };
+      if (typeof data.research_completion_id === "string" && data.research_completion_id.trim()) {
+        assistantMsg.research_completion_id = data.research_completion_id.trim();
+      }
+      setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setMessages((prev) => prev.slice(0, -1));
@@ -287,6 +296,27 @@ export function ResultChat({
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{m.content}</p>
+                  {m.role === "assistant" && m.research_completion_id ? (
+                    <p className="mt-2 border-t border-slate-200/90 pt-2 text-xs leading-snug text-slate-600">
+                      {onNavigateToResearch ? (
+                        <button
+                          type="button"
+                          className="font-medium text-violet-800 underline decoration-violet-300 underline-offset-2 hover:text-violet-950"
+                          onClick={() => onNavigateToResearch(m.research_completion_id!)}
+                        >
+                          Open full answer in Research output
+                        </button>
+                      ) : (
+                        <a
+                          href="#research-output-panel"
+                          className="font-medium text-violet-800 underline decoration-violet-300 underline-offset-2 hover:text-violet-950"
+                        >
+                          Open Research output
+                        </a>
+                      )}
+                      <span className="text-slate-500"> — the structured write-up is on the left, below your analysis.</span>
+                    </p>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -311,8 +341,8 @@ export function ResultChat({
             </div>
             <p className="mt-2 text-xs text-violet-600">
               {demoScenarioId
-                ? "Like the clarification quick-fill: these pre-fill a research-style request below—you can edit or replace the text entirely before sending. Your own wording uses the same chat as demo-filled prompts."
-                : "Pre-fill sample research requests below, or type your own. All messages use the same assistant; use intake “Demo” to narrow which starters appear."}
+                ? "Like the clarification quick-fill: these pre-fill a research-style request below—you can edit or replace the text entirely before sending. Replies show a short summary here; the full answer opens from the link into Research output on the left."
+                : "Pre-fill sample research requests below, or type your own. Tagged research replies summarize here; use the link to read the full structured answer in Research output (left). Use intake “Demo” to narrow which starters appear."}
             </p>
             {activeStarter && (
               <p className="mt-2 text-xs text-violet-800">

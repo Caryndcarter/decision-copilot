@@ -418,6 +418,12 @@ export function ChatContent() {
   function scrollToResearchOutputPanel() {
     document.getElementById("research-output-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
+
+  const navigateToResearchCompletion = useCallback((researchCompletionId: string) => {
+    setResearchOutputOpen(true);
+    setResearchPanelFocusNavId(researchCompletionId);
+    scrollToResearchOutputPanel();
+  }, []);
   const [showRerunModal, setShowRerunModal] = useState(false);
   const [rerunPosture, setRerunPosture] = useState<Posture>("explore");
   const [rerunLeaningDirection, setRerunLeaningDirection] = useState("");
@@ -1087,6 +1093,7 @@ export function ChatContent() {
                       return next;
                     });
                   }}
+                  onNavigateToResearch={navigateToResearchCompletion}
                 />
                 </div>
               </div>

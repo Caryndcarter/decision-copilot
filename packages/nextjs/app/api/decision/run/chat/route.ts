@@ -5,6 +5,7 @@ import {
   clampResearchSections,
   fallbackResearchSections,
   splitResearchStructuredResponse,
+  summarizeForResearchChat,
 } from "@/lib/research-structured-response";
 import { getClient } from "@/llm";
 import type { DecisionRunResult, LensQuestion, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
@@ -178,16 +179,18 @@ ${context}`;
       systemContent += `
 
 ## Research reply format (required for this turn)
-The user sent a **research-style** request (from a preset starter). Respond in two parts:
+The user sent a **research-style** request (from a preset starter).
 
-1) **Main answer** — markdown, grounded in the decision context. Name or link sources when you refer to external facts; say clearly when you are inferring or lack live web access.
+**Part 1 — Main answer (markdown, before the delimiter):** Write your **complete** response here: findings, reasoning, caveats, and linked sources. This is the **only** place for full narrative—the reader treats this as the primary write-up. Do not hold back detail here because of Part 2.
 
-2) **Structured sections** — after the main answer, on its own line output exactly:
+**Part 2 — After the main answer:** On its own line, output exactly:
 RESEARCH_SECTIONS_JSON
-Then a single JSON object (raw JSON only, no markdown code fence) with this exact shape:
-{"sections":[{"heading":"short title","body":"markdown or plain text for that subsection"}, ...]}
+Then one raw JSON object (no markdown code fence) with this exact shape:
+{"sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
 
-Use **2–8** sections; choose headings that fit **this** answer (no fixed templates). If one block is enough, use one section (e.g. heading "Findings" or "Answer"). Do not put the delimiter or JSON inside the main answer above.`;
+Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of source URLs, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"sections":[]}
+
+Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JSON inside Part 1.`;
     }
 
     const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
@@ -202,34 +205,59 @@ Use **2–8** sections; choose headings that fit **this** answer (no fixed templ
       maxTokens: researchTurn ? 2048 : 1024,
     });
 
-    const { displayContent, sections: parsedSections } = splitResearchStructuredResponse(response.content);
-    const assistantForChat = displayContent.trim() || response.content.trim();
-
-    const updatedMessages = [
-      ...(run.chat_messages ?? []),
-      { role: "user" as const, content: newMessage.trim() },
-      { role: "assistant" as const, content: assistantForChat },
-    ];
+    const { displayContent, supplementarySections, jsonTrailerOk } = splitResearchStructuredResponse(response.content);
+    const fullAnswerText = displayContent.trim() || response.content.trim();
 
     let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
+    let assistantMessage: {
+      role: "assistant";
+      content: string;
+      research_completion_id?: string;
+    };
+
     if (researchTurn && research_starter) {
-      const structured =
-        parsedSections != null ? clampResearchSections(parsedSections) : clampResearchSections(fallbackResearchSections(assistantForChat));
+      const research_id = randomUUID();
+      const mainProse = displayContent.trim();
+      const sectionsToStore = jsonTrailerOk
+        ? clampResearchSections(supplementarySections ?? [])
+        : clampResearchSections(fallbackResearchSections(fullAnswerText));
       const entry: ResearchCompletion = {
-        research_id: randomUUID(),
+        research_id,
         label: research_starter.label.trim(),
         ...(research_starter.group_title?.trim()
           ? { group_title: research_starter.group_title.trim() }
           : {}),
         completed_at: new Date().toISOString(),
-        sections: structured,
+        sections: sectionsToStore,
+        ...(jsonTrailerOk && mainProse ? { main_answer: mainProse } : {}),
       };
       research_completions = [...research_completions, entry];
+      const summary = summarizeForResearchChat(
+        fullAnswerText,
+        jsonTrailerOk ? supplementarySections : null
+      );
+      assistantMessage = {
+        role: "assistant",
+        content: summary,
+        research_completion_id: research_id,
+      };
+    } else {
+      assistantMessage = { role: "assistant", content: fullAnswerText };
     }
+
+    const updatedMessages = [
+      ...(run.chat_messages ?? []),
+      { role: "user" as const, content: newMessage.trim() },
+      assistantMessage,
+    ];
 
     await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages, research_completions });
 
-    return NextResponse.json({ content: assistantForChat, research_completions });
+    return NextResponse.json({
+      content: assistantMessage.content,
+      research_completion_id: assistantMessage.research_completion_id,
+      research_completions,
+    });
   } catch (error) {
     console.error("Decision run chat error:", error);
     const message = error instanceof Error ? error.message : "";

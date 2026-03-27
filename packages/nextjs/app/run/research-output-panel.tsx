@@ -63,13 +63,26 @@ export function ResearchOutputPanel({
               {sections.length === 0 ? (
                 c.main_answer ? (
                   <p className="text-xs text-slate-500">
-                    No separate structured sections for this task — the prose above is the full reply.
+                    No add-ons for this task — the answer above is complete.
                   </p>
                 ) : (
                   <p className="text-sm text-slate-600">
                     Nothing was stored for this task. Check the chat summary for that send, or try the request again.
                   </p>
                 )
+              ) : c.main_answer ? (
+                <div className="space-y-5 border-t border-slate-100 pt-4">
+                  {sections.map((s, j) => (
+                    <section key={`${c.research_id}-${j}`}>
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        <ResearchMarkdownInline source={s.heading} />
+                      </h4>
+                      <div className="mt-1.5">
+                        <ResearchMarkdown source={s.body} />
+                      </div>
+                    </section>
+                  ))}
+                </div>
               ) : (
                 sections.map((s, j) => (
                   <section key={`${c.research_id}-${j}`}>

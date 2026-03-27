@@ -214,7 +214,9 @@ export interface ResearchCompletion {
   /** Scenario group title, e.g. "Slack → Teams–style migration" */
   group_title?: string;
   completed_at: string;
-  /** Structured layout from the model for the research panel; chat shows displayContent only */
+  /** Full narrative from the model before RESEARCH_SECTIONS_JSON (primary write-up) */
+  main_answer?: string;
+  /** Optional extras only (sources list, table, checklist)—not a second copy of the main answer */
   sections?: ResearchSection[];
 }
 
@@ -240,7 +242,12 @@ export interface DecisionRunResult {
   /** First-draft decision brief, if any (before any clarification) */
   decision_brief_first_draft?: DecisionBrief;
   /** Chat messages for "ask about this analysis" (persisted with run when loading by run_id) */
-  chat_messages?: { role: "user" | "assistant"; content: string }[];
+  chat_messages?: {
+    role: "user" | "assistant";
+    content: string;
+    /** Assistant research replies: full text lives in research_completions */
+    research_completion_id?: string;
+  }[];
   /** LLM provider used for this run (lenses, brief, chat). Defaults to openai when missing. */
   llm_provider?: LLMProviderName;
   /** Cross-provider synthesis (stored when generated, shared across sibling runs) */
