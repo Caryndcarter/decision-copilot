@@ -213,11 +213,12 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
 
   return (
     <div className={`rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden ${className}`}>
-      <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+      <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-2.5">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">Chat</h2>
-        <p className="mt-0.5 text-xs text-slate-500">
-          <span className="font-medium text-slate-600">Send</span> for normal Q&amp;A—we still auto-detect many desk-research questions.
-          <span className="font-medium text-slate-600"> Research</span> forces a longer investigative answer (structured format, saved under Research output).
+        <p className="mt-1 text-xs leading-snug text-slate-500">
+          <span className="font-medium text-slate-600">Send</span> — Q&amp;A on this run.{" "}
+          <span className="font-medium text-slate-600">Research</span> — longer investigative reply (suggested
+          lookups, structured sections); full text is saved under Research output. No live web browsing.
         </p>
       </div>
 
@@ -227,9 +228,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         className="max-h-[420px] min-h-[200px] overflow-y-auto p-4"
       >
         {messages.length === 0 && !loading && (
-          <p className="text-sm text-slate-500">
-            Use <span className="font-medium">Send</span> for quick questions, or <span className="font-medium">Research</span> when you want depth, sources to look up, and a full write-up on the left. Starters above pre-fill examples.
-          </p>
+          <p className="text-sm text-slate-500">No messages yet.</p>
         )}
         <div className="space-y-4">
           {messages.map((m, i) => (
@@ -269,7 +268,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                         Open Research output
                       </a>
                     )}
-                    <span className="text-slate-500"> — the structured write-up is on the left, below your analysis.</span>
+                    <span className="text-slate-500"> — full answer in Research output.</span>
                   </p>
                 ) : null}
               </div>
@@ -291,31 +290,31 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
 
       <form onSubmit={handleSubmit} className="border-t border-slate-200 p-4">
         {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-3">
           <textarea
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Type a question… Use Send for Q&amp;A, or Research for a full investigative answer (search ideas, links to verify, structured sections)."
+            placeholder="Message…"
             disabled={loading}
-            rows={3}
-            className="min-h-[5rem] flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
+            rows={4}
+            className="min-h-[6.5rem] w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
             aria-label="Message for chat"
           />
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:mb-0.5 sm:w-auto sm:min-w-[7.5rem]">
+          <div className="flex w-full flex-wrap items-center justify-end gap-2">
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+              className="min-w-[5.5rem] rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
             >
               Send
             </button>
             <button
               type="button"
               disabled={loading || !input.trim()}
-              title="Longer answer with research-style format; full write-up appears in Research output (suggested sources and queries—no live web browsing)."
+              title="Deeper answer, saved to Research output (no live web)"
               onClick={() => void handleSend(true)}
-              className="rounded-lg border-2 border-indigo-400 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-900 shadow-sm hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60"
+              className="min-w-[5.5rem] rounded-lg border-2 border-indigo-400 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 shadow-sm hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60"
             >
               Research
             </button>

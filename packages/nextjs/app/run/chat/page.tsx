@@ -1008,7 +1008,7 @@ export function ChatContent() {
       )}
       <div className="mx-auto max-w-7xl px-6 py-8">
         {/* Left: analysis only. Right: one chat-like section (clarification + open-ended chat). */}
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_440px]">
           <div className="min-w-0">
             <ResultContent
               result={result}
@@ -1097,7 +1097,7 @@ export function ChatContent() {
             )}
           </div>
 
-          <aside id="discuss-and-clarify-panel" className="min-w-0 lg:max-w-[380px]">
+          <aside id="discuss-and-clarify-panel" className="min-w-0 lg:max-w-[440px]">
             <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                 <h2 className="text-base font-semibold text-slate-800">Discuss & clarify</h2>
