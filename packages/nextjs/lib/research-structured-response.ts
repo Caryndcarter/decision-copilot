@@ -108,6 +108,25 @@ export function splitResearchStructuredResponse(raw: string): {
   }
 }
 
+const SUMMARY_MAX = 160;
+
+/**
+ * Extract a short summary sentence from free-form answer text.
+ * Used as a fallback when the model doesn't output a `summary` field.
+ */
+export function deriveSummaryFromText(text: string): string | undefined {
+  const cleaned = text.replace(INVISIBLE_CHARS, "").trim();
+  if (!cleaned) return undefined;
+  // Strip leading markdown headings
+  const withoutHeading = cleaned.replace(/^#{1,4}\s+[^\n]+\n+/, "").trim();
+  const source = withoutHeading || cleaned;
+  // Find the first sentence (ends with . ! ?) that is substantive
+  const sentenceMatch = source.match(/[^.!?\n]{20,}[.!?]/);
+  const candidate = sentenceMatch ? sentenceMatch[0].trim() : source.split("\n")[0].trim();
+  if (!candidate || candidate.length < 15) return undefined;
+  return candidate.length <= SUMMARY_MAX ? candidate : candidate.slice(0, SUMMARY_MAX).replace(/\s+\S*$/, "") + "…";
+}
+
 /** When the model omits JSON, show the whole reply as one section in the panel. */
 export function fallbackResearchSections(displayContent: string): ResearchSection[] {
   const t = displayContent.trim();

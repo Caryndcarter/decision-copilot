@@ -4,6 +4,7 @@ import { getRun, replaceRun } from "@/lib/db/runs";
 import { looksLikeFreeFormResearchRequest, researchLabelFromUserMessage } from "@/lib/chat-research-intent";
 import {
   clampResearchSections,
+  deriveSummaryFromText,
   fallbackResearchSections,
   insertWebSearchSourcesBeforeTrailer,
   isMeaningfulResearchText,
@@ -296,7 +297,9 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
         ...(effectiveStarter.group_title?.trim()
           ? { group_title: effectiveStarter.group_title.trim() }
           : {}),
-        ...(summary ? { summary } : {}),
+        ...(summary ?? (mainProse ? deriveSummaryFromText(mainProse) : undefined)
+          ? { summary: summary ?? deriveSummaryFromText(mainProse) }
+          : {}),
         completed_at: new Date().toISOString(),
         ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),
         ...(jsonTrailerOk && isMeaningfulResearchText(mainProse) ? { main_answer: mainProse } : {}),

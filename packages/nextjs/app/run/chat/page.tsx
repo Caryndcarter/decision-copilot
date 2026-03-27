@@ -10,6 +10,7 @@ import { CollapsibleBlock } from "../collapsible-block";
 import { ResultChat, type ResultChatHandle } from "../result-chat";
 import { ResearchStarterDemos } from "../research-starter-demos";
 import { ResearchOutputPanel } from "../research-output-panel";
+import { deriveSummaryFromText } from "@/lib/research-structured-response";
 import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
 import { ClarificationAnswerEditor } from "../tiptap-dynamic";
 
@@ -849,9 +850,9 @@ export function ChatContent() {
                               }}
                             >
                               <span className="text-sm font-medium text-slate-800">
-                                {r.summary ?? (r.group_title ? `${r.group_title} · ${r.label}` : r.label)}
+                                {r.summary ?? (r.main_answer ? deriveSummaryFromText(r.main_answer) : undefined) ?? (r.group_title ? `${r.group_title} · ${r.label}` : r.label)}
                               </span>
-                              {r.summary && (
+                              {(r.summary ?? (r.main_answer ? deriveSummaryFromText(r.main_answer) : undefined)) && (
                                 <span className="text-xs text-slate-400">{r.group_title ? `${r.group_title} · ` : ""}{r.label}</span>
                               )}
                               <span className="text-xs text-slate-500">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { isMeaningfulResearchText } from "@/lib/research-structured-response";
+import { deriveSummaryFromText, isMeaningfulResearchText } from "@/lib/research-structured-response";
 import type { ResearchCompletion } from "@/types/decision";
 import { CollapsibleBlock } from "./collapsible-block";
 import { ResearchMarkdown, ResearchMarkdownInline } from "./research-markdown";
@@ -38,12 +38,13 @@ export function ResearchOutputPanel({
         </p>
       ) : (
         completions.map((c, i) => {
-          const title = c.summary ?? (c.group_title ? `${c.group_title} · ${c.label}` : c.label);
+          const displaySummary = c.summary ?? (c.main_answer ? deriveSummaryFromText(c.main_answer) : undefined);
+          const title = displaySummary ?? (c.group_title ? `${c.group_title} · ${c.label}` : c.label);
           const dateStr = new Date(c.completed_at).toLocaleString(undefined, {
             dateStyle: "medium",
             timeStyle: "short",
           });
-          const subtitle = c.summary
+          const subtitle = displaySummary
             ? <><span className="text-slate-400 mr-1">{c.group_title ? `${c.group_title} · ` : ""}{c.label}</span>· {dateStr}</>
             : dateStr;
           const sectionsWithBody = (c.sections ?? []).filter((s) => isMeaningfulResearchText(s.body));

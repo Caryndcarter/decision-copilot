@@ -427,6 +427,19 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
   const [draftTradeoffs, setDraftTradeoffs] = useState<Tradeoff[]>([]);
   const [draftStakeholderImpacts, setDraftStakeholderImpacts] = useState<StakeholderImpact[]>([]);
   const [saving, setSaving] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    context: false,
+    afterClarification: false,
+    riskAnalysis: false,
+    reversibility: false,
+    people: false,
+    brief: false,
+  });
+  const toggleSection = (key: string, val: boolean) =>
+    setOpenSections((prev) => ({ ...prev, [key]: val }));
+  const expandAll = () => setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, true])));
+  const collapseAll = () => setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, false])));
+
   const [editError, setEditError] = useState<string | null>(null);
   const [briefSaving, setBriefSaving] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);
@@ -613,8 +626,37 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
 
   return (
     <div className={className}>
+      {/* Section nav */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 flex-1 min-w-0">
+          {([
+            { key: "context", label: "Context", href: "#rc-context" },
+            ...(analysisChanges.hasAny ? [{ key: "afterClarification", label: "After clarification", href: "#rc-after-clarification" }] : []),
+            ...(riskLens ? [{ key: "riskAnalysis", label: "Risk", href: "#rc-risk" }] : []),
+            ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
+            ...(peopleLens ? [{ key: "people", label: "People", href: "#rc-people" }] : []),
+            ...(result.decision_brief ? [{ key: "brief", label: "Brief", href: "#rc-brief" }] : []),
+          ] as { key: string; label: string; href: string }[]).map(({ key, label, href }) => (
+            <a
+              key={key}
+              href={href}
+              onClick={() => toggleSection(key, true)}
+              className="text-slate-500 hover:text-sky-600 hover:underline"
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={expandAll} className="text-slate-500 hover:text-sky-600">Expand all</button>
+          <span className="text-slate-300">·</span>
+          <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-sky-600">Collapse all</button>
+        </div>
+      </div>
+
       {/* Context */}
-      <CollapsibleBlock title="Context" className="mb-6 border-slate-200 bg-white" defaultOpen>
+      <CollapsibleBlock id="rc-context" title="Context" className="mb-6 border-slate-200 bg-white"
+        open={openSections.context} onOpenChange={(v) => toggleSection("context", v)}>
         <p className="text-slate-800">
           <span className="font-medium">Situation:</span> {result.intake.situation}
         </p>
@@ -644,10 +686,12 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
 
       {analysisChanges.hasAny && (
         <CollapsibleBlock
+          id="rc-after-clarification"
           title="After clarification"
           subtitle="Your answers refined the analysis — these areas were updated"
           className="mb-6 border-emerald-200 bg-emerald-50/90"
-          defaultOpen
+          open={openSections.afterClarification}
+          onOpenChange={(v) => toggleSection("afterClarification", v)}
         >
           <ul className="flex flex-wrap gap-2 text-sm text-emerald-800">
             {analysisChanges.risk && (
@@ -669,9 +713,11 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
       {/* Risk (rose tint) */}
       {riskLens && (
         <CollapsibleBlock
+          id="rc-risk"
           title="Risk analysis"
           className="mt-6 border-rose-200 bg-rose-50/30"
-          defaultOpen
+          open={openSections.riskAnalysis}
+          onOpenChange={(v) => toggleSection("riskAnalysis", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
         >
           {(riskLens.top_risks?.length ?? 0) > 0 && (
@@ -826,9 +872,11 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
       {/* Reversibility (amber) */}
       {reversibilityLens && (
         <CollapsibleBlock
+          id="rc-reversibility"
           title="Reversibility"
           className="mt-6 border-amber-200 bg-amber-50/40"
-          defaultOpen
+          open={openSections.reversibility}
+          onOpenChange={(v) => toggleSection("reversibility", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
         >
           {(reversibilityLens.irreversible_steps?.length ?? 0) > 0 && (
@@ -889,9 +937,11 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
       {/* People (violet tint) */}
       {peopleLens && (
         <CollapsibleBlock
+          id="rc-people"
           title="People & stakeholders"
           className="mt-6 border-violet-200 bg-violet-50/40"
-          defaultOpen
+          open={openSections.people}
+          onOpenChange={(v) => toggleSection("people", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
         >
           {(peopleLens.stakeholder_impacts?.length ?? 0) > 0 && (
@@ -974,7 +1024,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
       {/* Decision brief */}
       {result.decision_brief && (
         <CollapsibleBlock
-          id="decision-brief-section"
+          id="rc-brief"
           title="Decision brief & recommendations"
           subtitle={
             result.decision_brief.generated_at
@@ -989,7 +1039,8 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
             ) : undefined
           }
           className="mt-6 border-sky-200 bg-sky-50"
-          defaultOpen
+          open={openSections.brief}
+          onOpenChange={(v) => toggleSection("brief", v)}
         >
           <div className="min-w-0">
             {canEdit && !isStubBrief && briefDraft ? (
