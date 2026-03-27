@@ -419,17 +419,29 @@ export interface ResultContentProps {
   className?: string;
   /** When provided, lens sections show Edit and can be updated (saved to DB) */
   onRunUpdate?: (updated: DecisionRunResult) => void;
+  /** Called when the user clicks Expand all / Collapse all so siblings can sync */
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
+  /**
+   * When set (e.g. run chat page), shows a “Research” jump link that opens and scrolls to the research output panel.
+   */
+  onJumpToResearch?: () => void;
 }
 
-export function ResultContent({ result, className = "", onRunUpdate }: ResultContentProps) {
+export function ResultContent({
+  result,
+  className = "",
+  onRunUpdate,
+  onExpandAll,
+  onCollapseAll,
+  onJumpToResearch,
+}: ResultContentProps) {
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [draftBlindSpots, setDraftBlindSpots] = useState<BlindSpot[]>([]);
   const [draftTradeoffs, setDraftTradeoffs] = useState<Tradeoff[]>([]);
   const [draftStakeholderImpacts, setDraftStakeholderImpacts] = useState<StakeholderImpact[]>([]);
   const [saving, setSaving] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    context: false,
-    afterClarification: false,
     riskAnalysis: false,
     reversibility: false,
     people: false,
@@ -437,8 +449,8 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
   });
   const toggleSection = (key: string, val: boolean) =>
     setOpenSections((prev) => ({ ...prev, [key]: val }));
-  const expandAll = () => setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, true])));
-  const collapseAll = () => setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, false])));
+  const expandAll = () => { setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, true]))); onExpandAll?.(); };
+  const collapseAll = () => { setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, false]))); onCollapseAll?.(); };
 
   const [editError, setEditError] = useState<string | null>(null);
   const [briefSaving, setBriefSaving] = useState(false);
@@ -498,6 +510,10 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
   const peopleLens = result.lens_outputs?.find((o) => o.lens === "people") as
     | (LensOutput & { stakeholder_impacts?: { stakeholder: string; impact: string; sentiment: string }[]; execution_risks?: string[] })
     | undefined;
+  const hasCollapsibleLensOrBrief = Boolean(
+    riskLens || reversibilityLens || peopleLens || result.decision_brief,
+  );
+  const showAnalysisSectionBar = hasCollapsibleLensOrBrief || Boolean(onJumpToResearch);
   const statusLabel =
     result.status === "awaiting_clarification"
       ? "Awaiting clarification"
@@ -626,37 +642,13 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
 
   return (
     <div className={className}>
-      {/* Section nav */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 flex-1 min-w-0">
-          {([
-            { key: "context", label: "Context", href: "#rc-context" },
-            ...(analysisChanges.hasAny ? [{ key: "afterClarification", label: "After clarification", href: "#rc-after-clarification" }] : []),
-            ...(riskLens ? [{ key: "riskAnalysis", label: "Risk", href: "#rc-risk" }] : []),
-            ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
-            ...(peopleLens ? [{ key: "people", label: "People", href: "#rc-people" }] : []),
-            ...(result.decision_brief ? [{ key: "brief", label: "Brief", href: "#rc-brief" }] : []),
-          ] as { key: string; label: string; href: string }[]).map(({ key, label, href }) => (
-            <a
-              key={key}
-              href={href}
-              onClick={() => toggleSection(key, true)}
-              className="text-slate-500 hover:text-sky-600 hover:underline"
-            >
-              {label}
-            </a>
-          ))}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={expandAll} className="text-slate-500 hover:text-sky-600">Expand all</button>
-          <span className="text-slate-300">·</span>
-          <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-sky-600">Collapse all</button>
-        </div>
-      </div>
-
-      {/* Context */}
-      <CollapsibleBlock id="rc-context" title="Context" className="mb-6 border-slate-200 bg-white"
-        open={openSections.context} onOpenChange={(v) => toggleSection("context", v)}>
+      {/* Context — always expanded; includes “updated after clarification” when applicable */}
+      <CollapsibleBlock
+        id="rc-context"
+        title="Context"
+        className={`border-slate-200 bg-white ${showAnalysisSectionBar ? "mb-4" : "mb-6"}`}
+        collapsible={false}
+      >
         <p className="text-slate-800">
           <span className="font-medium">Situation:</span> {result.intake.situation}
         </p>
@@ -682,40 +674,88 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
             {statusLabel}
           </span>
         </div>
+        {analysisChanges.hasAny && (
+          <div
+            id="rc-after-clarification"
+            className="mt-5 rounded-lg border border-emerald-200/90 bg-emerald-50/80 px-3 py-3"
+          >
+            <p className="text-sm font-semibold text-emerald-900">Updated after clarification</p>
+            <p className="mt-0.5 text-xs text-emerald-800/90">
+              Your answers refined the analysis — these areas were updated
+            </p>
+            <ul className="mt-2 flex flex-wrap gap-2 text-sm text-emerald-800">
+              {analysisChanges.risk && (
+                <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Risk analysis</li>
+              )}
+              {analysisChanges.reversibility && (
+                <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Reversibility</li>
+              )}
+              {analysisChanges.people && (
+                <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">People</li>
+              )}
+              {analysisChanges.brief && (
+                <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Decision brief</li>
+              )}
+            </ul>
+          </div>
+        )}
       </CollapsibleBlock>
 
-      {analysisChanges.hasAny && (
-        <CollapsibleBlock
-          id="rc-after-clarification"
-          title="After clarification"
-          subtitle="Your answers refined the analysis — these areas were updated"
-          className="mb-6 border-emerald-200 bg-emerald-50/90"
-          open={openSections.afterClarification}
-          onOpenChange={(v) => toggleSection("afterClarification", v)}
-        >
-          <ul className="flex flex-wrap gap-2 text-sm text-emerald-800">
-            {analysisChanges.risk && (
-              <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Risk analysis</li>
-            )}
-            {analysisChanges.reversibility && (
-              <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Reversibility</li>
-            )}
-            {analysisChanges.people && (
-              <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">People</li>
-            )}
-            {analysisChanges.brief && (
-              <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Decision brief</li>
-            )}
-          </ul>
-        </CollapsibleBlock>
-      )}
+      {showAnalysisSectionBar ? (
+        <div className="mb-6 overflow-hidden rounded-lg border border-slate-200 bg-white text-xs shadow-sm">
+          <div className="border-b border-slate-200/80 bg-slate-50/80 px-3 py-2.5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">Analysis sections</h2>
+            <p className="mt-0.5 max-w-2xl text-[0.8125rem] font-normal normal-case leading-snug text-slate-500">
+              Lenses, brief, and research output below can be opened or closed. Use the links to jump and open a
+              section, or expand or collapse all at once.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 flex-1 min-w-0">
+              <span className="text-slate-400">Jump to:</span>
+              {([
+                ...(riskLens ? [{ key: "riskAnalysis", label: "Risk", href: "#rc-risk" }] : []),
+                ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
+                ...(peopleLens ? [{ key: "people", label: "People", href: "#rc-people" }] : []),
+                ...(result.decision_brief ? [{ key: "brief", label: "Brief", href: "#rc-brief" }] : []),
+                ...(onJumpToResearch ? [{ key: "research", label: "Research", href: "#research-output-panel" }] : []),
+              ] as { key: string; label: string; href: string }[]).map(({ key, label, href }) => (
+                <a
+                  key={key}
+                  href={href}
+                  onClick={(e) => {
+                    if (key === "research" && onJumpToResearch) {
+                      e.preventDefault();
+                      onJumpToResearch();
+                      return;
+                    }
+                    toggleSection(key, true);
+                  }}
+                  className="text-slate-500 hover:text-sky-600 hover:underline"
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button type="button" onClick={expandAll} className="text-slate-500 hover:text-sky-600">
+                Expand all
+              </button>
+              <span className="text-slate-300">·</span>
+              <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-sky-600">
+                Collapse all
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Risk (rose tint) */}
       {riskLens && (
         <CollapsibleBlock
           id="rc-risk"
           title="Risk analysis"
-          className="mt-6 border-rose-200 bg-rose-50/30"
+          className="mt-0 border-rose-200 bg-rose-50/30"
           open={openSections.riskAnalysis}
           onOpenChange={(v) => toggleSection("riskAnalysis", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"

@@ -19,6 +19,7 @@ export function CollapsibleBlock({
   headerEnd,
   className = "",
   bodyClassName = "",
+  collapsible = true,
   children,
 }: {
   id?: string;
@@ -33,11 +34,13 @@ export function CollapsibleBlock({
   headerEnd?: ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** When false, header is static and body is always visible (no toggle). */
+  collapsible?: boolean;
   children: ReactNode;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
   const controlled = openProp !== undefined;
-  const open = controlled ? openProp : uncontrolledOpen;
+  const open = collapsible ? (controlled ? openProp : uncontrolledOpen) : true;
   const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
     const value = typeof next === "function" ? next(open) : next;
     if (!controlled) setUncontrolledOpen(value);
@@ -45,47 +48,55 @@ export function CollapsibleBlock({
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!collapsible || !open) return;
     const raf = requestAnimationFrame(() => {
       window.dispatchEvent(new Event("resize"));
     });
     return () => cancelAnimationFrame(raf);
-  }, [open]);
+  }, [collapsible, open]);
+
+  const headerInner = (
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</span>
+        {badge}
+      </div>
+      {subtitle ? <div className="mt-0.5 text-xs font-normal normal-case text-slate-500">{subtitle}</div> : null}
+    </div>
+  );
 
   return (
     <div id={id} className={`rounded-lg border shadow-sm ${className}`}>
       <div className="flex w-full items-stretch border-b border-slate-200/80 bg-slate-50/80">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 px-4 py-3 text-left hover:bg-slate-50"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          onKeyDown={(e) => {
-            if (e.key === " " || e.key === "Enter") {
-              e.preventDefault();
-              setOpen((o) => !o);
-            }
-          }}
-        >
-          <span className="mt-0.5 shrink-0 font-mono text-xs text-slate-400 select-none" aria-hidden>
-            {open ? "▾" : "▸"}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</span>
-              {badge}
-            </div>
-            {subtitle ? <div className="mt-0.5 text-xs font-normal normal-case text-slate-500">{subtitle}</div> : null}
-          </div>
-        </button>
+        {collapsible ? (
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 px-4 py-3 text-left hover:bg-slate-50"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            onKeyDown={(e) => {
+              if (e.key === " " || e.key === "Enter") {
+                e.preventDefault();
+                setOpen((o) => !o);
+              }
+            }}
+          >
+            <span className="mt-0.5 shrink-0 font-mono text-xs text-slate-400 select-none" aria-hidden>
+              {open ? "▾" : "▸"}
+            </span>
+            {headerInner}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-start gap-2 px-4 py-3 text-left">{headerInner}</div>
+        )}
         {headerEnd ? (
           <div className="flex shrink-0 items-start border-l border-slate-200/60 px-3 py-3">{headerEnd}</div>
         ) : null}
       </div>
       <div
         className={`min-w-0 ${bodyClassName || "px-4 py-4"}`}
-        style={!open ? { visibility: "hidden", height: 0, overflow: "hidden", padding: 0 } : undefined}
-        {...(!open ? { "aria-hidden": true as const } : {})}
+        style={collapsible && !open ? { visibility: "hidden", height: 0, overflow: "hidden", padding: 0 } : undefined}
+        {...(collapsible && !open ? { "aria-hidden": true as const } : {})}
       >
         {children}
       </div>

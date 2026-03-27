@@ -9,7 +9,7 @@ import { ResultContent } from "../result-content";
 import { CollapsibleBlock } from "../collapsible-block";
 import { ResultChat, type ResultChatHandle } from "../result-chat";
 import { ResearchStarterDemos } from "../research-starter-demos";
-import { ResearchOutputPanel } from "../research-output-panel";
+import { ResearchOutputPanel, type ResearchOutputPanelHandle } from "../research-output-panel";
 import { deriveSummaryFromText } from "@/lib/research-structured-response";
 import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
 import { ClarificationAnswerEditor } from "../tiptap-dynamic";
@@ -425,6 +425,7 @@ export function ChatContent() {
   const [researchPanelFocusNavId, setResearchPanelFocusNavId] = useState<string | null>(null);
   const [researchOutputOpen, setResearchOutputOpen] = useState(true);
   const chatRef = useRef<ResultChatHandle>(null);
+  const researchPanelRef = useRef<ResearchOutputPanelHandle>(null);
   const [researchStarterTag, setResearchStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
 
@@ -1022,6 +1023,12 @@ export function ChatContent() {
                   sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
                 }
               }}
+              onExpandAll={() => { setResearchOutputOpen(true); researchPanelRef.current?.expandAll(); }}
+              onCollapseAll={() => { setResearchOutputOpen(false); researchPanelRef.current?.collapseAll(); }}
+              onJumpToResearch={() => {
+                setResearchOutputOpen(true);
+                scrollToResearchOutputPanel();
+              }}
             />
 
             <CollapsibleBlock
@@ -1038,6 +1045,7 @@ export function ChatContent() {
               bodyClassName="space-y-3 px-4 py-4"
             >
               <ResearchOutputPanel
+                ref={researchPanelRef}
                 completions={researchCompletions}
                 focusNavId={researchPanelFocusNavId}
                 onFocusNavHandled={handleResearchNavHandled}
