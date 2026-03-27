@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { DecisionRunResult, LensQuestion, Posture, ProviderSynthesis, SynthesisPoint } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
+import { CollapsibleBlock } from "../collapsible-block";
 import { ResultChat } from "../result-chat";
-import { ResearchOutputPanel, RESEARCH_OUTPUT_PREVIEW_ENTRIES } from "../research-output-panel";
+import { ResearchOutputPanel } from "../research-output-panel";
 import { ClarificationForm } from "../clarification-form";
-import { ClarificationAnswerEditor } from "../clarification-answer-editor";
+import { ClarificationAnswerEditor } from "../tiptap-dynamic";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 const CLARIFICATION_SNAPSHOT_KEY = "decisionRunClarificationSnapshot";
@@ -793,24 +794,9 @@ export function ChatContent() {
                         <li className="my-1 border-t border-slate-100" aria-hidden />
                       </>
                     )}
-                    <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Layout previews
-                    </li>
-                    {RESEARCH_OUTPUT_PREVIEW_ENTRIES.map((p) => (
-                      <li key={p.id}>
-                        <button
-                          type="button"
-                          className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-violet-50"
-                          onClick={() => {
-                            setResearchDropdownOpen(false);
-                            setResearchPanelFocusNavId(p.id);
-                            scrollToResearchOutputPanel();
-                          }}
-                        >
-                          {p.menuLabel}
-                        </button>
-                      </li>
-                    ))}
+                    {researchCompletions.length === 0 && (
+                      <li className="px-3 py-2 text-sm text-slate-500">No completed research yet — use a starter in chat.</li>
+                    )}
                   </ul>
                 </>
               )}
@@ -967,14 +953,13 @@ export function ChatContent() {
 
             {/* Inline cross-provider synthesis */}
             {synthesis && (
-              <div id="synthesis-section" className="mt-8 rounded-lg border border-violet-200 bg-white shadow-sm">
-                <div className="flex items-center justify-between border-b border-violet-100 px-5 py-4">
-                  <div>
-                    <h2 className="text-base font-semibold text-slate-900">Cross-provider comparison</h2>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {synthesis.providers.map((p) => providerLabel(p)).join(", ")} · {new Date(synthesis.generated_at).toLocaleString()}
-                    </p>
-                  </div>
+              <CollapsibleBlock
+                id="synthesis-section"
+                title="Cross-provider comparison"
+                subtitle={`${synthesis.providers.map((p) => providerLabel(p)).join(", ")} · ${new Date(synthesis.generated_at).toLocaleString()}`}
+                className="mt-8 border-violet-200 bg-white"
+                defaultOpen
+                headerEnd={
                   <button
                     type="button"
                     onClick={() => handleFetchSynthesis(true)}
@@ -983,43 +968,43 @@ export function ChatContent() {
                   >
                     Regenerate
                   </button>
-                </div>
-                <div className="px-5 py-5 space-y-5">
-                  {synthesis.has_drafts && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                      Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
-                    </div>
-                  )}
-                  <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
-                  {synthesis.consensus.length > 0 && (
-                    <SynthesisSection
-                      title="Consensus"
-                      subtitle="All (or nearly all) providers agree"
-                      points={synthesis.consensus}
-                      color="emerald"
-                      providerRunIds={synthesisProviderRunIds}
-                    />
-                  )}
-                  {synthesis.majority_view.length > 0 && (
-                    <SynthesisSection
-                      title="Majority view"
-                      subtitle="Most providers raised this — one didn't"
-                      points={synthesis.majority_view}
-                      color="sky"
-                      providerRunIds={synthesisProviderRunIds}
-                    />
-                  )}
-                  {synthesis.minority_opinions.length > 0 && (
-                    <SynthesisSection
-                      title="Minority opinions"
-                      subtitle="Only one provider raised this — worth a closer look"
-                      points={synthesis.minority_opinions}
-                      color="amber"
-                      providerRunIds={synthesisProviderRunIds}
-                    />
-                  )}
-                </div>
-              </div>
+                }
+                bodyClassName="space-y-5 px-5 py-5"
+              >
+                {synthesis.has_drafts && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
+                  </div>
+                )}
+                <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
+                {synthesis.consensus.length > 0 && (
+                  <SynthesisSection
+                    title="Consensus"
+                    subtitle="All (or nearly all) providers agree"
+                    points={synthesis.consensus}
+                    color="emerald"
+                    providerRunIds={synthesisProviderRunIds}
+                  />
+                )}
+                {synthesis.majority_view.length > 0 && (
+                  <SynthesisSection
+                    title="Majority view"
+                    subtitle="Most providers raised this — one didn't"
+                    points={synthesis.majority_view}
+                    color="sky"
+                    providerRunIds={synthesisProviderRunIds}
+                  />
+                )}
+                {synthesis.minority_opinions.length > 0 && (
+                  <SynthesisSection
+                    title="Minority opinions"
+                    subtitle="Only one provider raised this — worth a closer look"
+                    points={synthesis.minority_opinions}
+                    color="amber"
+                    providerRunIds={synthesisProviderRunIds}
+                  />
+                )}
+              </CollapsibleBlock>
             )}
           </div>
 

@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useCallback, useImperativeHandle, forwardRef } from "react";
+import { useEffect, useCallback, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
 
 function textToContent(text: string) {
   return {
@@ -45,21 +45,34 @@ export const ClarificationAnswerEditor = forwardRef<
   { value, onChange, className = "", editorKey, variant = "default" },
   ref
 ) {
-  const editor = useEditor({
-    key: editorKey,
-    extensions: [StarterKit.configure({ bulletList: false, orderedList: false, listItem: false })],
-    content: textToContent(value),
-    editable: true,
-    immediatelyRender: false,
-    editorProps: {
+  const extensions = useMemo(
+    () => [StarterKit.configure({ bulletList: false, orderedList: false, listItem: false })],
+    [],
+  );
+  const editorProps = useMemo(
+    () => ({
       attributes: {
         class:
           variant === "inline"
             ? "min-h-[1.5rem] w-full rounded border-0 bg-transparent px-0 py-1 text-slate-800 focus:outline-none focus:ring-0"
             : "min-h-[2.5rem] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500",
+        tabindex: "0",
       },
+    }),
+    [variant],
+  );
+  const initialContent = useMemo(() => textToContent(value), [value]);
+
+  const editor = useEditor(
+    {
+      extensions,
+      content: initialContent,
+      editable: true,
+      immediatelyRender: true,
+      editorProps,
     },
-  });
+    [editorKey, value],
+  );
 
   const getValue = useCallback(() => (editor ? contentToText(editor.getJSON()) : ""), [editor]);
   useImperativeHandle(ref, () => ({ getValue }), [getValue]);
@@ -73,8 +86,37 @@ export const ClarificationAnswerEditor = forwardRef<
     return () => editor.off("blur", onBlur);
   }, [editor, onChange]);
 
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper || !editor) return;
+    const focus = () => { if (!editor.isDestroyed) editor.view.focus(); };
+    wrapper.addEventListener("mousedown", focus);
+    return () => wrapper.removeEventListener("mousedown", focus);
+  }, [editor]);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const stop = (e: KeyboardEvent) => e.stopPropagation();
+    wrapper.addEventListener("keydown", stop, true);
+    return () => wrapper.removeEventListener("keydown", stop, true);
+  }, []);
+
+  if (!editor) {
+    return (
+      <div className={`animate-pulse rounded border border-slate-200 bg-slate-50 px-3 py-2 ${className}`}>
+        <p className="text-sm text-slate-500">Loading editor…</p>
+      </div>
+    );
+  }
+
   return (
-    <div className={className}>
+    <div
+      ref={wrapperRef}
+      className={className}
+    >
       <EditorContent editor={editor} />
     </div>
   );

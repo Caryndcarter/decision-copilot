@@ -1,0 +1,82 @@
+"use client";
+
+import { useLayoutEffect, useState, type ReactNode } from "react";
+
+/**
+ * Disclosure without <details>/<summary>: native summary treats Space/Enter as
+ * “toggle open”, which steals keys and breaks TipTap; it also confuses focus.
+ * A regular button for the header avoids that; the panel body stays in the DOM
+ * and uses `hidden` when collapsed so TipTap instances are not destroyed.
+ */
+export function CollapsibleBlock({
+  id,
+  title,
+  subtitle,
+  defaultOpen = true,
+  badge,
+  headerEnd,
+  className = "",
+  bodyClassName = "",
+  children,
+}: {
+  id?: string;
+  title: string;
+  subtitle?: ReactNode;
+  defaultOpen?: boolean;
+  badge?: ReactNode;
+  /** e.g. Regenerate — not nested inside the toggle button */
+  headerEnd?: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const raf = requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+
+  return (
+    <div id={id} className={`rounded-lg border shadow-sm ${className}`}>
+      <div className="flex w-full items-stretch border-b border-slate-200/80 bg-slate-50/80">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 px-4 py-3 text-left hover:bg-slate-50"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          onKeyDown={(e) => {
+            if (e.key === " " || e.key === "Enter") {
+              e.preventDefault();
+              setOpen((o) => !o);
+            }
+          }}
+        >
+          <span className="mt-0.5 shrink-0 font-mono text-xs text-slate-400 select-none" aria-hidden>
+            {open ? "▾" : "▸"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</span>
+              {badge}
+            </div>
+            {subtitle ? <div className="mt-0.5 text-xs font-normal normal-case text-slate-500">{subtitle}</div> : null}
+          </div>
+        </button>
+        {headerEnd ? (
+          <div className="flex shrink-0 items-start border-l border-slate-200/60 px-3 py-3">{headerEnd}</div>
+        ) : null}
+      </div>
+      <div
+        className={`min-w-0 ${bodyClassName || "px-4 py-4"}`}
+        style={!open ? { visibility: "hidden", height: 0, overflow: "hidden", padding: 0 } : undefined}
+        {...(!open ? { "aria-hidden": true as const } : {})}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

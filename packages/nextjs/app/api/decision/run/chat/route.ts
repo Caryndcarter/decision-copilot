@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getRun, replaceRun } from "@/lib/db/runs";
+import {
+  clampResearchSections,
+  fallbackResearchSections,
+  splitResearchStructuredResponse,
+} from "@/lib/research-structured-response";
 import { getClient } from "@/llm";
 import type { DecisionRunResult, LensQuestion, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 
@@ -163,9 +168,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
     const context = buildRunContext(run, clarificationOverride, synthesis);
-    const systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
+    const researchTurn = Boolean(research_starter?.label?.trim());
+
+    let systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
 
 ${context}`;
+
+    if (researchTurn) {
+      systemContent += `
+
+## Research reply format (required for this turn)
+The user sent a **research-style** request (from a preset starter). Respond in two parts:
+
+1) **Main answer** — markdown, grounded in the decision context. Name or link sources when you refer to external facts; say clearly when you are inferring or lack live web access.
+
+2) **Structured sections** — after the main answer, on its own line output exactly:
+RESEARCH_SECTIONS_JSON
+Then a single JSON object (raw JSON only, no markdown code fence) with this exact shape:
+{"sections":[{"heading":"short title","body":"markdown or plain text for that subsection"}, ...]}
+
+Use **2–8** sections; choose headings that fit **this** answer (no fixed templates). If one block is enough, use one section (e.g. heading "Findings" or "Answer"). Do not put the delimiter or JSON inside the main answer above.`;
+    }
 
     const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: systemContent },
@@ -174,16 +197,24 @@ ${context}`;
     ];
 
     const client = getClient(run.llm_provider ?? "openai");
-    const response = await client.run(chatMessages, { temperature: 0.5, maxTokens: 1024 });
+    const response = await client.run(chatMessages, {
+      temperature: 0.5,
+      maxTokens: researchTurn ? 2048 : 1024,
+    });
+
+    const { displayContent, sections: parsedSections } = splitResearchStructuredResponse(response.content);
+    const assistantForChat = displayContent.trim() || response.content.trim();
 
     const updatedMessages = [
       ...(run.chat_messages ?? []),
       { role: "user" as const, content: newMessage.trim() },
-      { role: "assistant" as const, content: response.content },
+      { role: "assistant" as const, content: assistantForChat },
     ];
 
     let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
-    if (research_starter?.label?.trim()) {
+    if (researchTurn && research_starter) {
+      const structured =
+        parsedSections != null ? clampResearchSections(parsedSections) : clampResearchSections(fallbackResearchSections(assistantForChat));
       const entry: ResearchCompletion = {
         research_id: randomUUID(),
         label: research_starter.label.trim(),
@@ -191,13 +222,14 @@ ${context}`;
           ? { group_title: research_starter.group_title.trim() }
           : {}),
         completed_at: new Date().toISOString(),
+        sections: structured,
       };
       research_completions = [...research_completions, entry];
     }
 
     await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages, research_completions });
 
-    return NextResponse.json({ content: response.content, research_completions });
+    return NextResponse.json({ content: assistantForChat, research_completions });
   } catch (error) {
     console.error("Decision run chat error:", error);
     const message = error instanceof Error ? error.message : "";

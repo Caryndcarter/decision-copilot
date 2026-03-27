@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useImperativeHandle, useRef, forwardRef } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
 
 /** Convert string[] to Tiptap doc with bullet list */
 function itemsToContent(items: string[]) {
@@ -76,18 +76,29 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
 
-  const editor = useEditor({
-    key: editorKey,
-    extensions: [StarterKit],
-    content: itemsToContent(items),
-    editable,
-    immediatelyRender: false,
-    editorProps: {
+  const extensions = useMemo(() => [StarterKit], []);
+  const editorProps = useMemo(
+    () => ({
       attributes: {
         class: "prose prose-sm max-w-none min-h-[80px] outline-none focus:outline-none",
+        tabindex: "0",
       },
+    }),
+    [],
+  );
+  const itemsSignature = items.join("\u0000");
+  const initialContent = useMemo(() => itemsToContent(items), [itemsSignature]);
+
+  const editor = useEditor(
+    {
+      extensions,
+      content: initialContent,
+      editable,
+      immediatelyRender: true,
+      editorProps,
     },
-  });
+    [editorKey, itemsSignature],
+  );
 
   useEffect(() => {
     if (!editor) return;
@@ -114,6 +125,27 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
 
   useImperativeHandle(ref, () => ({ getItems }), [getItems]);
 
+  // Native listeners — more reliable than React synthetic events for TipTap interaction.
+  // mousedown: focus the editor on any click in the wrapper (React capture handlers fire too late).
+  // keydown capture: stop keys from escaping the wrapper before any other listener sees them.
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper || !editor || !editable) return;
+    const focus = () => { if (!editor.isDestroyed) editor.view.focus(); };
+    wrapper.addEventListener("mousedown", focus);
+    return () => wrapper.removeEventListener("mousedown", focus);
+  }, [editor, editable]);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const stop = (e: KeyboardEvent) => e.stopPropagation();
+    wrapper.addEventListener("keydown", stop, true);
+    return () => wrapper.removeEventListener("keydown", stop, true);
+  }, []);
+
   if (!editor) {
     return (
       <div className={`animate-pulse rounded border border-slate-200 bg-slate-50 p-3 ${className}`}>
@@ -123,7 +155,10 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
   }
 
   return (
-    <div className={`lens-box-editor ${className}`}>
+    <div
+      ref={wrapperRef}
+      className={`lens-box-editor relative z-[1] ${className}`}
+    >
       <EditorContent editor={editor} />
       {editable && !hideSaveHint && (
         <div className="mt-2 flex items-center justify-between gap-2">

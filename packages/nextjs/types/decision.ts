@@ -200,7 +200,13 @@ export interface ProviderSynthesis {
   minority_opinions: SynthesisPoint[];
 }
 
-/** Recorded when a demo research starter prompt is sent and the assistant replies successfully */
+/** One block inside a research completion — headings and bodies are model-chosen (markdown-friendly plain text). */
+export interface ResearchSection {
+  heading: string;
+  body: string;
+}
+
+/** Recorded when a research starter prompt is sent and the assistant replies successfully (append-only list on the run). */
 export interface ResearchCompletion {
   research_id: string;
   /** Short label from the starter button */
@@ -208,6 +214,8 @@ export interface ResearchCompletion {
   /** Scenario group title, e.g. "Slack → Teams–style migration" */
   group_title?: string;
   completed_at: string;
+  /** Structured layout from the model for the research panel; chat shows displayContent only */
+  sections?: ResearchSection[];
 }
 
 export interface DecisionRunResult {

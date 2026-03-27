@@ -9,11 +9,13 @@ import type {
   StakeholderImpact,
   DecisionBrief,
 } from "@/types/decision";
-import { LensBoxEditor, type LensBoxEditorHandle } from "./lens-box-editor";
 import {
+  LensBoxEditor,
   ClarificationAnswerEditor,
+  type LensBoxEditorHandle,
   type ClarificationAnswerEditorHandle,
-} from "./clarification-answer-editor";
+} from "./tiptap-dynamic";
+import { CollapsibleBlock } from "./collapsible-block";
 
 function formatBriefDate(iso: string): string {
   try {
@@ -51,14 +53,6 @@ function Section({
       </div>
       <div className="mt-2">{children}</div>
     </section>
-  );
-}
-
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
-      {children}
-    </div>
   );
 }
 
@@ -443,6 +437,43 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
   const summaryRef = useRef<ClarificationAnswerEditorHandle>(null);
   const recommendationBodyRef = useRef<ClarificationAnswerEditorHandle>(null);
 
+  /** `?debugFocus=1` — on-page HUD so you need not focus DevTools (which forces activeElement to <body>). */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!new URLSearchParams(window.location.search).has("debugFocus")) return;
+    const hud = document.createElement("div");
+    hud.setAttribute("role", "status");
+    hud.style.cssText =
+      "position:fixed;bottom:10px;right:10px;z-index:2147483647;max-width:min(440px,92vw);background:#0f172a;color:#f8fafc;padding:10px 12px;font:11px/1.35 ui-monospace,monospace;border-radius:8px;box-shadow:0 4px 24px rgba(0,0,0,0.35);pointer-events:none;white-space:pre-wrap;word-break:break-word;";
+    document.body.appendChild(hud);
+    const fmt = (el: EventTarget | null) => {
+      if (!el || !(el instanceof Element)) return String(el);
+      const tag = el.tagName;
+      const id = el.id ? `#${el.id}` : "";
+      const cls =
+        el.className && typeof el.className === "string"
+          ? `.${el.className.toString().split(/\s+/).filter(Boolean).slice(0, 4).join(".")}`
+          : "";
+      const ce = (el as HTMLElement).getAttribute?.("contenteditable");
+      return `${tag}${id}${cls}${ce != null ? ` contenteditable=${JSON.stringify(ce)}` : ""}`;
+    };
+    const log = (e: PointerEvent) => {
+      queueMicrotask(() => {
+        hud.textContent = [
+          `pointer: ${fmt(e.target)}`,
+          `active:  ${fmt(document.activeElement)}`,
+          "",
+          "Tip: DevTools/Console focus often shows active=<body>. This HUD updates without focusing DevTools.",
+        ].join("\n");
+      });
+    };
+    document.addEventListener("pointerdown", log, true);
+    return () => {
+      document.removeEventListener("pointerdown", log, true);
+      hud.remove();
+    };
+  }, []);
+
   const analysisChanges = getAnalysisChanges(result);
 
   const riskLens = result.lens_outputs?.find((o) => o.lens === "risk") as
@@ -583,19 +614,17 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
   return (
     <div className={className}>
       {/* Context */}
-      <Card className="mb-6">
-        <Section title="Context">
-          <p className="text-slate-800">
-            <span className="font-medium">Situation:</span> {result.intake.situation}
-          </p>
-          <p className="mt-2 text-slate-800">
-            <span className="font-medium">Constraints:</span> {result.intake.constraints}
-          </p>
-          <p className="mt-2 text-slate-600">
-            <span className="font-medium">Posture:</span> {postureLabel(result.intake.posture)}
-            {result.intake.leaning_direction && ` · Leaning toward: ${result.intake.leaning_direction}`}
-          </p>
-        </Section>
+      <CollapsibleBlock title="Context" className="mb-6 border-slate-200 bg-white" defaultOpen>
+        <p className="text-slate-800">
+          <span className="font-medium">Situation:</span> {result.intake.situation}
+        </p>
+        <p className="mt-2 text-slate-800">
+          <span className="font-medium">Constraints:</span> {result.intake.constraints}
+        </p>
+        <p className="mt-2 text-slate-600">
+          <span className="font-medium">Posture:</span> {postureLabel(result.intake.posture)}
+          {result.intake.leaning_direction && ` · Leaning toward: ${result.intake.leaning_direction}`}
+        </p>
         <div className="mt-3">
           <span
             className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -611,14 +640,16 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
             {statusLabel}
           </span>
         </div>
-      </Card>
+      </CollapsibleBlock>
 
       {analysisChanges.hasAny && (
-        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50/80 px-4 py-3">
-          <p className="text-sm font-medium text-emerald-900">
-            Your clarification answers refined the analysis. The following sections were updated:
-          </p>
-          <ul className="mt-1.5 flex flex-wrap gap-2 text-sm text-emerald-800">
+        <CollapsibleBlock
+          title="After clarification"
+          subtitle="Your answers refined the analysis — these areas were updated"
+          className="mb-6 border-emerald-200 bg-emerald-50/90"
+          defaultOpen
+        >
+          <ul className="flex flex-wrap gap-2 text-sm text-emerald-800">
             {analysisChanges.risk && (
               <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Risk analysis</li>
             )}
@@ -632,12 +663,17 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               <li className="rounded bg-emerald-100 px-2 py-0.5 font-medium">Decision brief</li>
             )}
           </ul>
-        </div>
+        </CollapsibleBlock>
       )}
 
       {/* Risk (rose tint) */}
       {riskLens && (
-        <div className="mt-6 space-y-4">
+        <CollapsibleBlock
+          title="Risk analysis"
+          className="mt-6 border-rose-200 bg-rose-50/30"
+          defaultOpen
+          bodyClassName="space-y-4 px-3 pb-4 pt-1"
+        >
           {(riskLens.top_risks?.length || canEdit) && (
             <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
               <Section title="Top risks" updated={analysisChanges.risk}>
@@ -784,12 +820,17 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-        </div>
+        </CollapsibleBlock>
       )}
 
       {/* Reversibility (amber) */}
       {reversibilityLens && (
-        <div className="mt-6 space-y-4">
+        <CollapsibleBlock
+          title="Reversibility"
+          className="mt-6 border-amber-200 bg-amber-50/40"
+          defaultOpen
+          bodyClassName="space-y-4 px-3 pb-4 pt-1"
+        >
           {(reversibilityLens.irreversible_steps?.length || canEdit) && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
               <Section title="Irreversible steps" updated={analysisChanges.reversibility}>
@@ -842,12 +883,17 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-        </div>
+        </CollapsibleBlock>
       )}
 
       {/* People (violet tint) */}
       {peopleLens && (
-        <div className="mt-6 space-y-4">
+        <CollapsibleBlock
+          title="People & stakeholders"
+          className="mt-6 border-violet-200 bg-violet-50/40"
+          defaultOpen
+          bodyClassName="space-y-4 px-3 pb-4 pt-1"
+        >
           {(peopleLens.stakeholder_impacts?.length || canEdit) && (
             <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-4 shadow-sm">
               <Section title="Stakeholder impacts" updated={analysisChanges.people}>
@@ -922,43 +968,46 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-        </div>
+        </CollapsibleBlock>
       )}
 
       {/* Decision brief */}
       {result.decision_brief && (
-        <div className="mt-6 rounded-lg border border-sky-200 bg-sky-50 p-4 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0 flex-1">
-              {canEdit && !isStubBrief && briefDraft ? (
-                <div className="min-w-0 flex-1">
-                  <ClarificationAnswerEditor
-                    ref={titleRef}
-                    editorKey="brief.title"
-                    value={briefDraft.title || "Decision brief"}
-                    onChange={(v) => {
-                      setBriefDraft((b) => (b ? { ...b, title: v || "Decision brief" } : null));
-                      persistBrief();
-                    }}
-                    variant="inline"
-                    className="text-lg font-semibold text-slate-900"
-                  />
-                </div>
-              ) : (
-                <h2 className="text-lg font-semibold text-slate-900">
-                  {result.decision_brief.title || "Decision brief"}
-                </h2>
-              )}
-              {result.decision_brief.generated_at && (
-                <p className="text-xs text-slate-500">
-                  Generated {formatBriefDate(result.decision_brief.generated_at)}
-                </p>
-              )}
-            </div>
-            {analysisChanges.brief && (
+        <CollapsibleBlock
+          id="decision-brief-section"
+          title="Decision brief & recommendations"
+          subtitle={
+            result.decision_brief.generated_at
+              ? `Generated ${formatBriefDate(result.decision_brief.generated_at)}`
+              : undefined
+          }
+          badge={
+            analysisChanges.brief ? (
               <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
                 Updated
               </span>
+            ) : undefined
+          }
+          className="mt-6 border-sky-200 bg-sky-50"
+          defaultOpen
+        >
+          <div className="min-w-0">
+            {canEdit && !isStubBrief && briefDraft ? (
+              <ClarificationAnswerEditor
+                ref={titleRef}
+                editorKey="brief.title"
+                value={briefDraft.title || "Decision brief"}
+                onChange={(v) => {
+                  setBriefDraft((b) => (b ? { ...b, title: v || "Decision brief" } : null));
+                  persistBrief();
+                }}
+                variant="inline"
+                className="text-lg font-semibold text-slate-900"
+              />
+            ) : (
+              <h2 className="text-lg font-semibold text-slate-900">
+                {result.decision_brief.title || "Decision brief"}
+              </h2>
             )}
           </div>
           <div className="mt-3">
@@ -1061,7 +1110,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </>
             )}
           </div>
-        </div>
+        </CollapsibleBlock>
       )}
     </div>
   );
