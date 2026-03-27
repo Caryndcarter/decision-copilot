@@ -11,6 +11,70 @@ export interface ChatMessage {
 
 const CHAT_STORAGE_PREFIX = "decisionRunChat_";
 
+/** Preset research-style prompts (demo scenarios). UI only: fills the input; user sends manually. */
+const RESEARCH_STARTER_GROUPS: { title: string; items: { label: string; prompt: string }[] }[] = [
+  {
+    title: "Slack → Teams–style migration",
+    items: [
+      {
+        label: "Pricing & bundles",
+        prompt:
+          "Compare current Slack Business+ / Enterprise list pricing vs Microsoft 365 bundles that include Teams for a company of roughly 85 people. Note what’s list vs negotiated where possible, and include links to official pricing or trustworthy summaries.",
+      },
+      {
+        label: "Integrations parity",
+        prompt:
+          "For engineering workflows (e.g. GitHub, PagerDuty, CI notifications), what are common Teams equivalents or migration paths people use? Link Microsoft, vendor, or widely cited setup guides—not just opinions.",
+      },
+      {
+        label: "Migration playbooks",
+        prompt:
+          "Find 2–3 public case studies, Microsoft/partner guides, or engineering blog posts about Slack-to-Teams migration for engineering-heavy organizations. Link each source and summarize realistic timelines and what went wrong.",
+      },
+    ],
+  },
+  {
+    title: "Sales leadership / performance",
+    items: [
+      {
+        label: "Benchmarks & signals",
+        prompt:
+          "What do credible business or management sources say about timelines and signals when a board or CEO is deciding between coaching a VP Sales vs making a leadership change? Cite 2–3 linked sources.",
+      },
+      {
+        label: "Sales ops patterns",
+        prompt:
+          "Find examples or frameworks for adding sales ops / revops under a struggling VP vs running it in parallel. Link reputable articles (e.g. major publishers, analysts, or well-known operators), not generic advice without citations.",
+      },
+    ],
+  },
+  {
+    title: "Vercel → AWS–style hosting",
+    items: [
+      {
+        label: "Cost models",
+        prompt:
+          "Surface public comparisons or engineer-written breakdowns of Vercel-style hosting vs CloudFront + ECS/Fargate (or similar) at comparable traffic. Link AWS pricing docs, Vercel pricing pages, or detailed posts with numbers.",
+      },
+      {
+        label: "Previews, images, edge",
+        prompt:
+          "What do AWS, Next.js, or community guides recommend for replacing Vercel preview deployments, image optimization, and edge-style behavior? Link official docs or migration writeups worth reading.",
+      },
+    ],
+  },
+  {
+    title: "Generic",
+    items: [
+      {
+        label: "Stress-test assumptions",
+        prompt:
+          "List the three biggest hidden assumptions in our decision context. For each, suggest one specific web search (exact query) and what kind of source would count as strong evidence. (You can answer from the analysis only—no live search required yet.)",
+      },
+    ],
+  },
+];
+
 function getStoredChat(runId: string): ChatMessage[] | null {
   if (typeof window === "undefined") return null;
   try {
@@ -56,6 +120,7 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const stored = getStoredChat(runId);
@@ -179,24 +244,62 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
           )}
         </div>
 
+        <div className="border-t border-slate-200 p-4">
+          <div className="rounded-lg border-2 border-dashed border-violet-300 bg-violet-50/50 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
+                Demo
+              </span>
+              <p className="text-sm text-violet-700">Research starters — try a sample prompt</p>
+            </div>
+            <p className="mt-2 text-xs text-violet-600">
+              Matches the intake demo scenarios. Fills the box below only; you send when ready. (No auto-send or special handling yet.)
+            </p>
+            <div className="mt-4 space-y-4">
+              {RESEARCH_STARTER_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <p className="text-sm font-medium text-violet-800">{group.title}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setInput(item.prompt);
+                          inputRef.current?.focus();
+                        }}
+                        className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-left text-sm font-medium text-violet-700 hover:border-violet-400 hover:bg-violet-100 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-1 disabled:opacity-50"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <form onSubmit={handleSubmit} className="border-t border-slate-200 p-4">
           {error && (
             <p className="mb-2 text-sm text-red-600">{error}</p>
           )}
-          <div className="flex gap-2">
-            <input
-              type="text"
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <textarea
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask a question about the analysis…"
               disabled={loading}
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
+              rows={3}
+              className="min-h-[5rem] flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
               aria-label="Question about the analysis"
             />
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+              className="shrink-0 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60 sm:mb-0.5"
             >
               Send
             </button>
