@@ -18,6 +18,73 @@ const CLARIFICATION_SUBMITTING_STEPS = [
 
 export type ClarificationAnswersMap = Record<string, string | number | boolean>;
 
+/** Sample answers for demo / testing (same logic as “Fill sample answers” in the form). */
+export function buildDemoClarificationSamples(questions: LensQuestion[]): ClarificationAnswersMap {
+  const samples: ClarificationAnswersMap = {};
+  for (const q of questions) {
+    const key = questionKey(q);
+    if (q.answer_type === "boolean") samples[key] = true;
+    else if (q.answer_type === "percentage") samples[key] = 50;
+    else if (q.answer_type === "numeric") samples[key] = 5;
+    else if (q.answer_type === "enum" && q.options?.length) samples[key] = q.options[0];
+    else samples[key] = "Moderate impact expected. Need more data to assess fully.";
+  }
+  return samples;
+}
+
+export function buildDemoClarificationUnknowns(questions: LensQuestion[]): ClarificationAnswersMap {
+  const unknowns: ClarificationAnswersMap = {};
+  for (const q of questions) {
+    const key = questionKey(q);
+    if (q.answer_type === "boolean") unknowns[key] = "unknown";
+    else if (q.answer_type === "percentage" || q.answer_type === "numeric") unknowns[key] = 0;
+    else if (q.answer_type === "enum" && q.options?.length)
+      unknowns[key] = q.options[q.options.length - 1];
+    else unknowns[key] = "Unknown";
+  }
+  return unknowns;
+}
+
+export function ClarificationDemoQuickFill({
+  questions,
+  onApply,
+  className = "",
+}: {
+  questions: LensQuestion[];
+  onApply: (answers: ClarificationAnswersMap) => void;
+  className?: string;
+}) {
+  if (questions.length === 0) return null;
+  return (
+    <div
+      className={`rounded-md border-2 border-dashed border-violet-300 bg-violet-50/50 p-3 ${className}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
+          Demo
+        </span>
+        <span className="text-sm text-violet-700">Quick-fill for testing</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onApply(buildDemoClarificationSamples(questions))}
+          className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100"
+        >
+          Fill sample answers
+        </button>
+        <button
+          type="button"
+          onClick={() => onApply(buildDemoClarificationUnknowns(questions))}
+          className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100"
+        >
+          Mark all unknown
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export interface ClarificationFormProps {
   result: DecisionRunResult;
   onUpdatedResult: (updated: DecisionRunResult, submitted?: { questions: LensQuestion[]; answers: ClarificationAnswersMap }) => void;
@@ -274,52 +341,11 @@ export function ClarificationForm({
         <p className="mb-4 text-sm text-slate-600">
           Answer these to refine the analysis. We'll re-run and show an updated result.
         </p>
-        <div className="mb-4 rounded-md border-2 border-dashed border-violet-300 bg-violet-50/50 p-3">
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
-              Demo
-            </span>
-            <span className="text-sm text-violet-700">Quick-fill for testing</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const samples: ClarificationAnswers = {};
-                questions.forEach((q) => {
-                  const key = questionKey(q);
-                  if (q.answer_type === "boolean") samples[key] = true;
-                  else if (q.answer_type === "percentage") samples[key] = 50;
-                  else if (q.answer_type === "numeric") samples[key] = 5;
-                  else if (q.answer_type === "enum" && q.options?.length) samples[key] = q.options[0];
-                  else samples[key] = "Moderate impact expected. Need more data to assess fully.";
-                });
-                setClarificationAnswers(samples);
-              }}
-              className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100"
-            >
-              Fill sample answers
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const unknowns: ClarificationAnswers = {};
-                questions.forEach((q) => {
-                  const key = questionKey(q);
-                  if (q.answer_type === "boolean") unknowns[key] = "unknown";
-                  else if (q.answer_type === "percentage" || q.answer_type === "numeric") unknowns[key] = 0;
-                  else if (q.answer_type === "enum" && q.options?.length)
-                    unknowns[key] = q.options[q.options.length - 1];
-                  else unknowns[key] = "Unknown";
-                });
-                setClarificationAnswers(unknowns);
-              }}
-              className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100"
-            >
-              Mark all unknown
-            </button>
-          </div>
-        </div>
+        <ClarificationDemoQuickFill
+          questions={questions}
+          onApply={setClarificationAnswers}
+          className="mb-4"
+        />
         <form onSubmit={handleSubmit} className="space-y-4">
           {sections.length > 0
             ? sections.map((section, idx) => {

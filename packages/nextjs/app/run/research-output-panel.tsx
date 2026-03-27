@@ -42,7 +42,9 @@ export function ResearchOutputPanel({
             dateStyle: "medium",
             timeStyle: "short",
           });
-          const sections = c.sections ?? [];
+          const sectionsWithBody = (c.sections ?? []).filter((s) => s.body.trim().length > 0);
+          const hasMain = Boolean(c.main_answer?.trim());
+          const hasExtras = sectionsWithBody.length > 0;
           const isLatest = i === completions.length - 1;
 
           return (
@@ -55,24 +57,32 @@ export function ResearchOutputPanel({
               className="border-violet-200 bg-white shadow-sm"
               bodyClassName="space-y-5 px-3 pb-4 pt-2"
             >
-              {c.main_answer ? (
-                <div className="border-b border-slate-100 pb-4">
-                  <ResearchMarkdown source={c.main_answer} />
+              {hasMain ? (
+                <div className={hasExtras ? "pb-4" : undefined}>
+                  <ResearchMarkdown source={c.main_answer!} />
                 </div>
               ) : null}
-              {sections.length === 0 ? (
-                c.main_answer ? (
-                  <p className="text-xs text-slate-500">
-                    No add-ons for this task — the answer above is complete.
-                  </p>
+              {!hasMain && !hasExtras ? (
+                <p className="text-sm text-slate-600">
+                  Nothing was stored for this task. Check the chat summary for that send, or try the request again.
+                </p>
+              ) : null}
+              {hasExtras ? (
+                hasMain ? (
+                  <div className="space-y-5 border-t border-slate-100 pt-4">
+                    {sectionsWithBody.map((s, j) => (
+                      <section key={`${c.research_id}-${j}`}>
+                        <h4 className="text-sm font-semibold text-slate-900">
+                          <ResearchMarkdownInline source={s.heading} />
+                        </h4>
+                        <div className="mt-1.5">
+                          <ResearchMarkdown source={s.body} />
+                        </div>
+                      </section>
+                    ))}
+                  </div>
                 ) : (
-                  <p className="text-sm text-slate-600">
-                    Nothing was stored for this task. Check the chat summary for that send, or try the request again.
-                  </p>
-                )
-              ) : c.main_answer ? (
-                <div className="space-y-5 border-t border-slate-100 pt-4">
-                  {sections.map((s, j) => (
+                  sectionsWithBody.map((s, j) => (
                     <section key={`${c.research_id}-${j}`}>
                       <h4 className="text-sm font-semibold text-slate-900">
                         <ResearchMarkdownInline source={s.heading} />
@@ -81,20 +91,9 @@ export function ResearchOutputPanel({
                         <ResearchMarkdown source={s.body} />
                       </div>
                     </section>
-                  ))}
-                </div>
-              ) : (
-                sections.map((s, j) => (
-                  <section key={`${c.research_id}-${j}`}>
-                    <h4 className="text-sm font-semibold text-slate-900">
-                      <ResearchMarkdownInline source={s.heading} />
-                    </h4>
-                    <div className="mt-1.5">
-                      <ResearchMarkdown source={s.body} />
-                    </div>
-                  </section>
-                ))
-              )}
+                  ))
+                )
+              ) : null}
             </CollapsibleBlock>
           );
         })

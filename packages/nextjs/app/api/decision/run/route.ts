@@ -584,6 +584,7 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
     status = isStubBrief(decision_brief) ? "pending_brief" : "complete";
   }
 
+  // New provider = fresh analysis; do not copy chat or research from the other model's run.
   const result: DecisionRunResult = {
     decision_id,
     run_id: newRunId,
@@ -598,7 +599,6 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
     lens_outputs_first_draft: lens_outputs,
     decision_brief_first_draft: decision_brief,
     llm_provider: provider,
-    chat_messages: sourceRun.chat_messages,
     ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
   };
 

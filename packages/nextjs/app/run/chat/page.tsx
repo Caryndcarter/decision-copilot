@@ -7,9 +7,10 @@ import type { DecisionRunResult, LensQuestion, Posture, ProviderSynthesis, Synth
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
 import { CollapsibleBlock } from "../collapsible-block";
-import { ResultChat } from "../result-chat";
+import { ResultChat, type ResultChatHandle } from "../result-chat";
+import { ResearchStarterDemos } from "../research-starter-demos";
 import { ResearchOutputPanel } from "../research-output-panel";
-import { ClarificationForm } from "../clarification-form";
+import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
 import { ClarificationAnswerEditor } from "../tiptap-dynamic";
 
 const RUN_RESULT_KEY = "decisionRunResult";
@@ -216,6 +217,7 @@ function AnsweredQuestionsSidebar({
       <p className="mt-1 mb-4 text-sm text-slate-600">
         The analysis on the left has been updated with your answers below. Edit inline; changes save when you click away.
       </p>
+      <ClarificationDemoQuickFill questions={questions} onApply={(next) => persist(next)} className="mb-4" />
       <div className="space-y-4">
         {sections.length > 0
           ? sections.map((section, idx) => {
@@ -410,6 +412,9 @@ export function ChatContent() {
   const [researchDropdownOpen, setResearchDropdownOpen] = useState(false);
   const [researchPanelFocusNavId, setResearchPanelFocusNavId] = useState<string | null>(null);
   const [researchOutputOpen, setResearchOutputOpen] = useState(true);
+  const chatRef = useRef<ResultChatHandle>(null);
+  const [researchStarterTag, setResearchStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
+  const [chatLoading, setChatLoading] = useState(false);
 
   const handleResearchNavHandled = useCallback(() => {
     setResearchPanelFocusNavId(null);
@@ -1045,7 +1050,7 @@ export function ChatContent() {
               <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                 <h2 className="text-base font-semibold text-slate-800">Discuss & clarify</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Answer the follow-up questions below to refine the analysis. You can also use the chat at any time—including to ask about the questions themselves.
+                  Clarification first (if any), then research starter demos, then chat with the model—including questions about the follow-ups themselves.
                 </p>
               </div>
               <div className="p-4 space-y-6">
@@ -1071,30 +1076,45 @@ export function ChatContent() {
                   />
                 ) : null}
 
-                <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-4" : ""}>
+                <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-6" : ""}>
+                  <ResearchStarterDemos
+                    demoScenarioId={result.demo_scenario_id}
+                    activeStarter={researchStarterTag}
+                    onPick={(pick) => {
+                      setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                      chatRef.current?.prefillInput(pick.prompt);
+                    }}
+                    onClearTag={() => setResearchStarterTag(null)}
+                    disabled={chatLoading}
+                  />
+                </div>
+
+                <div className="border-t border-slate-200 pt-6">
                   <ResultChat
-                  runId={result.run_id}
-                  hideHeader
-                  initialMessages={result.chat_messages}
-                  clarificationContext={
-                    lastClarificationQuestions?.length && lastClarificationAnswers && Object.keys(lastClarificationAnswers).length > 0
-                      ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
-                      : undefined
-                  }
-                  synthesis={synthesis}
-                  demoScenarioId={result.demo_scenario_id}
-                  onResearchCompletionsUpdated={(completions) => {
-                    setResult((prev) => {
-                      if (!prev) return prev;
-                      const next = { ...prev, research_completions: completions };
-                      if (typeof window !== "undefined") {
-                        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
-                      }
-                      return next;
-                    });
-                  }}
-                  onNavigateToResearch={navigateToResearchCompletion}
-                />
+                    ref={chatRef}
+                    runId={result.run_id}
+                    initialMessages={result.chat_messages}
+                    clarificationContext={
+                      lastClarificationQuestions?.length && lastClarificationAnswers && Object.keys(lastClarificationAnswers).length > 0
+                        ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
+                        : undefined
+                    }
+                    synthesis={synthesis}
+                    researchStarterTag={researchStarterTag}
+                    onClearResearchStarterTag={() => setResearchStarterTag(null)}
+                    onLoadingChange={setChatLoading}
+                    onResearchCompletionsUpdated={(completions) => {
+                      setResult((prev) => {
+                        if (!prev) return prev;
+                        const next = { ...prev, research_completions: completions };
+                        if (typeof window !== "undefined") {
+                          sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
+                        }
+                        return next;
+                      });
+                    }}
+                    onNavigateToResearch={navigateToResearchCompletion}
+                  />
                 </div>
               </div>
             </div>

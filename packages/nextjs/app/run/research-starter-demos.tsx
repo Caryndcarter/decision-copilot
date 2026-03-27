@@ -1,0 +1,166 @@
+"use client";
+
+import type { DemoScenarioId } from "@/types/decision";
+
+type ResearchStarterGroup = {
+  scenarioId?: DemoScenarioId;
+  title: string;
+  items: { label: string; prompt: string }[];
+};
+
+const SCENARIO_RESEARCH_GROUPS: ResearchStarterGroup[] = [
+  {
+    scenarioId: "slack-to-teams",
+    title: "Slack → Teams–style migration",
+    items: [
+      {
+        label: "Pricing & bundles",
+        prompt:
+          "Compare current Slack Business+ / Enterprise list pricing vs Microsoft 365 bundles that include Teams for a company of roughly 85 people. Note what’s list vs negotiated where possible, and include links to official pricing or trustworthy summaries.",
+      },
+      {
+        label: "Integrations parity",
+        prompt:
+          "For engineering workflows (e.g. GitHub, PagerDuty, CI notifications), what are common Teams equivalents or migration paths people use? Link Microsoft, vendor, or widely cited setup guides—not just opinions.",
+      },
+      {
+        label: "Migration playbooks",
+        prompt:
+          "Find 2–3 public case studies, Microsoft/partner guides, or engineering blog posts about Slack-to-Teams migration for engineering-heavy organizations. Link each source and summarize realistic timelines and what went wrong.",
+      },
+    ],
+  },
+  {
+    scenarioId: "vp-sales-underperforming",
+    title: "Sales leadership / performance",
+    items: [
+      {
+        label: "Benchmarks & signals",
+        prompt:
+          "What do credible business or management sources say about timelines and signals when a board or CEO is deciding between coaching a VP Sales vs making a leadership change? Cite 2–3 linked sources.",
+      },
+      {
+        label: "Sales ops patterns",
+        prompt:
+          "Find examples or frameworks for adding sales ops / revops under a struggling VP vs running it in parallel. Link reputable articles (e.g. major publishers, analysts, or well-known operators), not generic advice without citations.",
+      },
+    ],
+  },
+  {
+    scenarioId: "vercel-to-aws",
+    title: "Vercel → AWS–style hosting",
+    items: [
+      {
+        label: "Cost models",
+        prompt:
+          "Surface public comparisons or engineer-written breakdowns of Vercel-style hosting vs CloudFront + ECS/Fargate (or similar) at comparable traffic. Link AWS pricing docs, Vercel pricing pages, or detailed posts with numbers.",
+      },
+      {
+        label: "Previews, images, edge",
+        prompt:
+          "What do AWS, Next.js, or community guides recommend for replacing Vercel preview deployments, image optimization, and edge-style behavior? Link official docs or migration writeups worth reading.",
+      },
+    ],
+  },
+];
+
+const GENERIC_RESEARCH_GROUP: ResearchStarterGroup = {
+  title: "Generic",
+  items: [
+    {
+      label: "Stress-test assumptions",
+      prompt:
+        "List the three biggest hidden assumptions in our decision context. For each, suggest one specific web search (exact query) and what kind of source would count as strong evidence. (You can answer from the analysis only—no live search required yet.)",
+    },
+  ],
+};
+
+export function researchStarterGroupsForRun(demoScenarioId?: DemoScenarioId | null): ResearchStarterGroup[] {
+  if (!demoScenarioId) {
+    return [...SCENARIO_RESEARCH_GROUPS, GENERIC_RESEARCH_GROUP];
+  }
+  const match = SCENARIO_RESEARCH_GROUPS.find((g) => g.scenarioId === demoScenarioId);
+  if (!match) {
+    return [...SCENARIO_RESEARCH_GROUPS, GENERIC_RESEARCH_GROUP];
+  }
+  return [match, GENERIC_RESEARCH_GROUP];
+}
+
+export interface ResearchStarterPick {
+  label: string;
+  groupTitle: string;
+  prompt: string;
+}
+
+export interface ResearchStarterDemosProps {
+  demoScenarioId?: DemoScenarioId | null;
+  activeStarter: { label: string; groupTitle: string } | null;
+  onPick: (pick: ResearchStarterPick) => void;
+  onClearTag: () => void;
+  disabled?: boolean;
+}
+
+export function ResearchStarterDemos({
+  demoScenarioId = null,
+  activeStarter,
+  onPick,
+  onClearTag,
+  disabled = false,
+}: ResearchStarterDemosProps) {
+  const researchGroups = researchStarterGroupsForRun(demoScenarioId);
+
+  return (
+    <div className="rounded-lg border-2 border-dashed border-violet-300 bg-violet-50/50 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
+          Demo
+        </span>
+        <p className="text-sm text-violet-700">Research starters — try a sample prompt</p>
+      </div>
+      <p className="mt-2 text-xs text-violet-600">
+        {demoScenarioId
+          ? "Like the clarification quick-fill: these pre-fill a research-style request in the chat below—you can edit before sending. Replies show a short summary in chat; open the link for the full write-up on the left."
+          : "Pre-fill sample research requests in the chat below, or type your own. Tagged replies summarize in chat; use the link for the full answer in Research output. Use intake “Demo” to narrow which starters appear."}
+      </p>
+      {activeStarter ? (
+        <p className="mt-2 text-xs text-violet-800">
+          <span className="font-medium">Tagged as:</span> {activeStarter.groupTitle} · {activeStarter.label}
+          {" · "}
+          <button
+            type="button"
+            className="font-medium underline decoration-violet-400 hover:text-violet-950"
+            onClick={onClearTag}
+          >
+            Clear tag (fully custom request)
+          </button>
+        </p>
+      ) : null}
+      <div className="mt-4 space-y-4">
+        {researchGroups.map((group) => (
+          <div key={group.title}>
+            <p className="text-sm font-medium text-violet-800">{group.title}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {group.items.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    onPick({
+                      label: item.label,
+                      groupTitle: group.title,
+                      prompt: item.prompt,
+                    })
+                  }
+                  className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-left text-sm font-medium text-violet-700 hover:border-violet-400 hover:bg-violet-100 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:ring-offset-1 disabled:opacity-50"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
