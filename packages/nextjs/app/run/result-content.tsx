@@ -422,10 +422,10 @@ export interface ResultContentProps {
   /** Called when the user clicks Expand all / Collapse all so siblings can sync */
   onExpandAll?: () => void;
   onCollapseAll?: () => void;
-  /**
-   * When set (e.g. run chat page), shows a “Research” jump link that opens and scrolls to the research output panel.
-   */
+  /** Shows a “Research” jump link that opens and scrolls to the research output panel. */
   onJumpToResearch?: () => void;
+  /** Shows a “Comparison” jump link that opens and scrolls to the cross-provider synthesis section. */
+  onJumpToSynthesis?: () => void;
 }
 
 export function ResultContent({
@@ -435,6 +435,7 @@ export function ResultContent({
   onExpandAll,
   onCollapseAll,
   onJumpToResearch,
+  onJumpToSynthesis,
 }: ResultContentProps) {
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [draftBlindSpots, setDraftBlindSpots] = useState<BlindSpot[]>([]);
@@ -513,7 +514,7 @@ export function ResultContent({
   const hasCollapsibleLensOrBrief = Boolean(
     riskLens || reversibilityLens || peopleLens || result.decision_brief,
   );
-  const showAnalysisSectionBar = hasCollapsibleLensOrBrief || Boolean(onJumpToResearch);
+  const showAnalysisSectionBar = hasCollapsibleLensOrBrief || Boolean(onJumpToResearch) || Boolean(onJumpToSynthesis);
   const statusLabel =
     result.status === "awaiting_clarification"
       ? "Awaiting clarification"
@@ -719,6 +720,7 @@ export function ResultContent({
                 ...(peopleLens ? [{ key: "people", label: "People", href: "#rc-people" }] : []),
                 ...(result.decision_brief ? [{ key: "brief", label: "Brief", href: "#rc-brief" }] : []),
                 ...(onJumpToResearch ? [{ key: "research", label: "Research", href: "#research-output-panel" }] : []),
+                ...(onJumpToSynthesis ? [{ key: "synthesis", label: "Comparison", href: "#synthesis-section" }] : []),
               ] as { key: string; label: string; href: string }[]).map(({ key, label, href }) => (
                 <a
                   key={key}
@@ -727,6 +729,11 @@ export function ResultContent({
                     if (key === "research" && onJumpToResearch) {
                       e.preventDefault();
                       onJumpToResearch();
+                      return;
+                    }
+                    if (key === "synthesis" && onJumpToSynthesis) {
+                      e.preventDefault();
+                      onJumpToSynthesis();
                       return;
                     }
                     toggleSection(key, true);

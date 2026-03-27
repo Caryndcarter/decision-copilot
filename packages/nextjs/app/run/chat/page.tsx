@@ -230,7 +230,7 @@ function AnsweredQuestionsSidebar({
         </>
       )}
       <ClarificationDemoQuickFill questions={questions} onApply={(next) => persist(next)} className="mb-4" />
-      <div className="space-y-4">
+      <div className="space-y-3">
         {sections.length > 0
           ? sections.map((section, idx) => {
               const sectionQuestions = section.keys
@@ -238,12 +238,15 @@ function AnsweredQuestionsSidebar({
                 .filter((q): q is LensQuestion => q != null);
               if (sectionQuestions.length === 0) return null;
               return (
-                <div key={`${section.postureLabel}-${idx}`} className={idx > 0 ? "mt-6 space-y-4" : "space-y-4"}>
-                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                    {section.postureLabel}
-                  </h3>
+                <CollapsibleBlock
+                  key={`${section.postureLabel}-${idx}`}
+                  title={section.postureLabel}
+                  defaultOpen={idx === 0}
+                  className="border-slate-200 bg-white"
+                  bodyClassName="space-y-4 px-3 pb-4 pt-2"
+                >
                   {sectionQuestions.map((q) => renderOne(q))}
-                </div>
+                </CollapsibleBlock>
               );
             })
           : questions.map((q) => renderOne(q))}
@@ -424,6 +427,7 @@ export function ChatContent() {
   const [researchDropdownOpen, setResearchDropdownOpen] = useState(false);
   const [researchPanelFocusNavId, setResearchPanelFocusNavId] = useState<string | null>(null);
   const [researchOutputOpen, setResearchOutputOpen] = useState(true);
+  const [synthesisOpen, setSynthesisOpen] = useState(true);
   const chatRef = useRef<ResultChatHandle>(null);
   const researchPanelRef = useRef<ResearchOutputPanelHandle>(null);
   const [researchStarterTag, setResearchStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
@@ -1023,12 +1027,18 @@ export function ChatContent() {
                   sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
                 }
               }}
-              onExpandAll={() => { setResearchOutputOpen(true); researchPanelRef.current?.expandAll(); }}
-              onCollapseAll={() => { setResearchOutputOpen(false); researchPanelRef.current?.collapseAll(); }}
+              onExpandAll={() => { setResearchOutputOpen(true); setSynthesisOpen(true); researchPanelRef.current?.expandAll(); }}
+              onCollapseAll={() => { setResearchOutputOpen(false); setSynthesisOpen(false); researchPanelRef.current?.collapseAll(); }}
               onJumpToResearch={() => {
                 setResearchOutputOpen(true);
                 scrollToResearchOutputPanel();
               }}
+              onJumpToSynthesis={synthesis ? () => {
+                setSynthesisOpen(true);
+                setTimeout(() => {
+                  document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 50);
+              } : undefined}
             />
 
             <CollapsibleBlock
@@ -1059,7 +1069,8 @@ export function ChatContent() {
                 title="Cross-provider comparison"
                 subtitle={`${synthesis.providers.map((p) => providerLabel(p)).join(", ")} · ${new Date(synthesis.generated_at).toLocaleString()}`}
                 className="mt-8 border-violet-200 bg-white"
-                defaultOpen
+                open={synthesisOpen}
+                onOpenChange={setSynthesisOpen}
                 headerEnd={
                   <button
                     type="button"
