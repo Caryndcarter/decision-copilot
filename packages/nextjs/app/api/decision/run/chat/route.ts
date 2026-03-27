@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { getRun, replaceRun } from "@/lib/db/runs";
 import { getClient } from "@/llm";
-import type { DecisionRunResult, LensQuestion, ProviderSynthesis } from "@/types/decision";
+import type { DecisionRunResult, LensQuestion, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 
 /** Optional override so chat can use current questions/answers (e.g. sidebar edits only in sessionStorage) */
 interface ClarificationContextOverride {
@@ -133,6 +134,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clarification_questions,
       clarification_answers,
       synthesis,
+      research_starter,
     } = body as {
       run_id?: string;
       messages?: { role: "user" | "assistant"; content: string }[];
@@ -140,6 +142,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clarification_questions?: LensQuestion[];
       clarification_answers?: Record<string, string | number | boolean>;
       synthesis?: ProviderSynthesis;
+      /** When the user sent an unchanged demo research starter prompt */
+      research_starter?: { label: string; group_title?: string };
     };
 
     if (!run_id?.trim()) {
@@ -177,9 +181,23 @@ ${context}`;
       { role: "user" as const, content: newMessage.trim() },
       { role: "assistant" as const, content: response.content },
     ];
-    await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages });
 
-    return NextResponse.json({ content: response.content });
+    let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
+    if (research_starter?.label?.trim()) {
+      const entry: ResearchCompletion = {
+        research_id: randomUUID(),
+        label: research_starter.label.trim(),
+        ...(research_starter.group_title?.trim()
+          ? { group_title: research_starter.group_title.trim() }
+          : {}),
+        completed_at: new Date().toISOString(),
+      };
+      research_completions = [...research_completions, entry];
+    }
+
+    await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages, research_completions });
+
+    return NextResponse.json({ content: response.content, research_completions });
   } catch (error) {
     console.error("Decision run chat error:", error);
     const message = error instanceof Error ? error.message : "";

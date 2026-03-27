@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useRef, Suspense } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { DecisionRunResult, LensQuestion, Posture, ProviderSynthesis, SynthesisPoint } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
 import { ResultChat } from "../result-chat";
+import { ResearchOutputPanel, RESEARCH_OUTPUT_PREVIEW_ENTRIES } from "../research-output-panel";
 import { ClarificationForm } from "../clarification-form";
 import { ClarificationAnswerEditor } from "../clarification-answer-editor";
 
@@ -405,6 +406,16 @@ export function ChatContent() {
   /** All runs for this decision (for posture dropdown) */
   const [otherRuns, setOtherRuns] = useState<DecisionRunResult[]>([]);
   const [postureDropdownOpen, setPostureDropdownOpen] = useState(false);
+  const [researchDropdownOpen, setResearchDropdownOpen] = useState(false);
+  const [researchPanelFocusNavId, setResearchPanelFocusNavId] = useState<string | null>(null);
+
+  const handleResearchNavHandled = useCallback(() => {
+    setResearchPanelFocusNavId(null);
+  }, []);
+
+  function scrollToResearchOutputPanel() {
+    document.getElementById("research-output-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   const [showRerunModal, setShowRerunModal] = useState(false);
   const [rerunPosture, setRerunPosture] = useState<Posture>("explore");
   const [rerunLeaningDirection, setRerunLeaningDirection] = useState("");
@@ -528,6 +539,11 @@ export function ChatContent() {
       sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
     }
   };
+
+  const researchCompletions = useMemo(
+    () => result?.research_completions ?? [],
+    [result?.research_completions]
+  );
 
   if (missing) {
     return (
@@ -678,7 +694,10 @@ export function ChatContent() {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setPostureDropdownOpen((o) => !o)}
+                onClick={() => {
+                  setPostureDropdownOpen((o) => !o);
+                  setResearchDropdownOpen(false);
+                }}
                 className={`inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 ${statusTextColor(result.status)}`}
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
@@ -711,6 +730,85 @@ export function ChatContent() {
                           {runLabel(r)}
                           {r.run_id === result.run_id && " (current)"}
                         </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setResearchDropdownOpen((o) => !o);
+                  setPostureDropdownOpen(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                aria-expanded={researchDropdownOpen}
+                aria-haspopup="listbox"
+              >
+                Research
+                {researchCompletions.length > 0 && (
+                  <span className="rounded-full bg-violet-100 px-1.5 py-0 text-xs font-semibold tabular-nums text-violet-800">
+                    {researchCompletions.length}
+                  </span>
+                )}
+                <span className="text-slate-400">▾</span>
+              </button>
+              {researchDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" aria-hidden onClick={() => setResearchDropdownOpen(false)} />
+                  <ul
+                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
+                    role="listbox"
+                  >
+                    {researchCompletions.length > 0 && (
+                      <>
+                        <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Completed
+                        </li>
+                        {researchCompletions.map((r) => (
+                          <li key={r.research_id}>
+                            <button
+                              type="button"
+                              className="flex w-full flex-col items-start gap-0.5 px-3 py-2.5 text-left hover:bg-slate-50"
+                              onClick={() => {
+                                setResearchDropdownOpen(false);
+                                setResearchPanelFocusNavId(r.research_id);
+                                scrollToResearchOutputPanel();
+                              }}
+                            >
+                              <span className="text-sm font-medium text-slate-800">
+                                {r.group_title ? `${r.group_title} · ${r.label}` : r.label}
+                              </span>
+                              <span className="text-xs text-slate-500">
+                                {new Date(r.completed_at).toLocaleString(undefined, {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                        <li className="my-1 border-t border-slate-100" aria-hidden />
+                      </>
+                    )}
+                    <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Layout previews
+                    </li>
+                    {RESEARCH_OUTPUT_PREVIEW_ENTRIES.map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          className="w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-violet-50"
+                          onClick={() => {
+                            setResearchDropdownOpen(false);
+                            setResearchPanelFocusNavId(p.id);
+                            scrollToResearchOutputPanel();
+                          }}
+                        >
+                          {p.menuLabel}
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -925,7 +1023,7 @@ export function ChatContent() {
             )}
           </div>
 
-          <aside className="min-w-0 lg:max-w-[380px]">
+          <aside id="discuss-and-clarify-panel" className="min-w-0 lg:max-w-[380px]">
             <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                 <h2 className="text-base font-semibold text-slate-800">Discuss & clarify</h2>
@@ -957,6 +1055,12 @@ export function ChatContent() {
                 ) : null}
 
                 <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-4" : ""}>
+                  <ResearchOutputPanel
+                    completions={researchCompletions}
+                    focusNavId={researchPanelFocusNavId}
+                    onFocusNavHandled={handleResearchNavHandled}
+                    className="mb-4"
+                  />
                   <ResultChat
                   runId={result.run_id}
                   hideHeader
@@ -968,6 +1072,16 @@ export function ChatContent() {
                   }
                   synthesis={synthesis}
                   demoScenarioId={result.demo_scenario_id}
+                  onResearchCompletionsUpdated={(completions) => {
+                    setResult((prev) => {
+                      if (!prev) return prev;
+                      const next = { ...prev, research_completions: completions };
+                      if (typeof window !== "undefined") {
+                        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
+                      }
+                      return next;
+                    });
+                  }}
                 />
                 </div>
               </div>

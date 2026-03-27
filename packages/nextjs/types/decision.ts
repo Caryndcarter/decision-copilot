@@ -200,6 +200,16 @@ export interface ProviderSynthesis {
   minority_opinions: SynthesisPoint[];
 }
 
+/** Recorded when a demo research starter prompt is sent and the assistant replies successfully */
+export interface ResearchCompletion {
+  research_id: string;
+  /** Short label from the starter button */
+  label: string;
+  /** Scenario group title, e.g. "Slack → Teams–style migration" */
+  group_title?: string;
+  completed_at: string;
+}
+
 export interface DecisionRunResult {
   decision_id: string;
   /** Unique identifier for this specific run (supports multiple posture reruns) */
@@ -229,4 +239,6 @@ export interface DecisionRunResult {
   synthesis?: ProviderSynthesis;
   /** Set when the user started from an intake demo scenario button */
   demo_scenario_id?: DemoScenarioId;
+  /** Completed research-starter chats (persisted with the run) */
+  research_completions?: ResearchCompletion[];
 }

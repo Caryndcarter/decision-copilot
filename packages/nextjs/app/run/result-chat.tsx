@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { DemoScenarioId, LensQuestion, ProviderSynthesis } from "@/types/decision";
+import type { DemoScenarioId, LensQuestion, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 
 export interface ChatMessage {
@@ -130,6 +130,8 @@ export interface ResultChatProps {
   synthesis?: ProviderSynthesis | null;
   /** When set (from intake demo button), only that scenario’s starters + generic are shown */
   demoScenarioId?: DemoScenarioId | null;
+  /** Called after a research starter exchange is saved on the run */
+  onResearchCompletionsUpdated?: (completions: ResearchCompletion[]) => void;
 }
 
 export function ResultChat({
@@ -140,6 +142,7 @@ export function ResultChat({
   clarificationContext,
   synthesis,
   demoScenarioId = null,
+  onResearchCompletionsUpdated,
 }: ResultChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const stored = getStoredChat(runId);
@@ -152,6 +155,12 @@ export function ResultChat({
   const [error, setError] = useState<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /**
+   * Like clarification demo quick-fill: clicking a starter pre-fills the box, but the user may edit freely.
+   * While set, the next successful send is tagged with this starter (for the research log + output panel).
+   * Cleared after that send, or when the user clears the tag or picks another starter.
+   */
+  const [activeStarter, setActiveStarter] = useState<{ label: string; groupTitle: string } | null>(null);
 
   useEffect(() => {
     const stored = getStoredChat(runId);
@@ -184,6 +193,11 @@ export function ResultChat({
     setMessages((prev) => [...prev, userMessage]);
     setLoading(true);
 
+    const starterMeta = activeStarter;
+    const researchStarter = starterMeta
+      ? { label: starterMeta.label, group_title: starterMeta.groupTitle }
+      : undefined;
+
     try {
       const body: {
         run_id: string;
@@ -192,6 +206,7 @@ export function ResultChat({
         clarification_questions?: LensQuestion[];
         clarification_answers?: ClarificationAnswersMap;
         synthesis?: ProviderSynthesis;
+        research_starter?: { label: string; group_title?: string };
       } = {
         run_id: runId,
         messages: messages,
@@ -202,6 +217,7 @@ export function ResultChat({
         body.clarification_answers = clarificationContext.answers;
       }
       if (synthesis) body.synthesis = synthesis;
+      if (researchStarter) body.research_starter = researchStarter;
       const res = await fetch("/api/decision/run/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -213,6 +229,13 @@ export function ResultChat({
         setError(data.error || `Request failed (${res.status})`);
         setMessages((prev) => prev.slice(0, -1));
         return;
+      }
+
+      if (starterMeta) {
+        setActiveStarter(null);
+      }
+      if (Array.isArray(data.research_completions)) {
+        onResearchCompletionsUpdated?.(data.research_completions as ResearchCompletion[]);
       }
 
       setMessages((prev) => [...prev, { role: "assistant", content: data.content }]);
@@ -241,6 +264,7 @@ export function ResultChat({
         )}
 
         <div
+          id="run-chat-messages"
           ref={messagesContainerRef}
           className="max-h-[420px] min-h-[200px] overflow-y-auto p-4"
         >
@@ -287,9 +311,22 @@ export function ResultChat({
             </div>
             <p className="mt-2 text-xs text-violet-600">
               {demoScenarioId
-                ? "This run was started from an intake demo — showing starters for that scenario plus generic. Fills the box below only; you send when ready."
-                : "Showing starters for all demo scenarios. Use intake “Demo” buttons to limit these to one scenario next time. Fills the box below only; you send when ready."}
+                ? "Like the clarification quick-fill: these pre-fill a research-style request below—you can edit or replace the text entirely before sending. Your own wording uses the same chat as demo-filled prompts."
+                : "Pre-fill sample research requests below, or type your own. All messages use the same assistant; use intake “Demo” to narrow which starters appear."}
             </p>
+            {activeStarter && (
+              <p className="mt-2 text-xs text-violet-800">
+                <span className="font-medium">Tagged as:</span> {activeStarter.groupTitle} · {activeStarter.label}
+                {" · "}
+                <button
+                  type="button"
+                  className="font-medium underline decoration-violet-400 hover:text-violet-950"
+                  onClick={() => setActiveStarter(null)}
+                >
+                  Clear tag (fully custom request)
+                </button>
+              </p>
+            )}
             <div className="mt-4 space-y-4">
               {researchGroups.map((group) => (
                 <div key={group.title}>
@@ -301,6 +338,7 @@ export function ResultChat({
                         type="button"
                         disabled={loading}
                         onClick={() => {
+                          setActiveStarter({ label: item.label, groupTitle: group.title });
                           setInput(item.prompt);
                           inputRef.current?.focus();
                         }}
@@ -325,7 +363,7 @@ export function ResultChat({
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask a question about the analysis…"
+              placeholder="Ask about the analysis, or enter a research-style request (demo buttons above pre-fill examples you can edit)…"
               disabled={loading}
               rows={3}
               className="min-h-[5rem] flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
