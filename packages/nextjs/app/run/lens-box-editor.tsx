@@ -3,6 +3,7 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from "react";
+import { useTiptapViewAttached } from "./use-tiptap-view-attached";
 
 /** Convert string[] to Tiptap doc with bullet list */
 function itemsToContent(items: string[]) {
@@ -103,6 +104,8 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
     [editorKey, itemsSignature],
   );
 
+  const viewAttached = useTiptapViewAttached(editor);
+
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(editable);
@@ -137,7 +140,7 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
 
   // EditorContent mounts the ProseMirror view after `editor` exists; `editor.view` throws until then.
   useEffect(() => {
-    if (!mounted || !editor || !editable) return;
+    if (!mounted || !editor || !editable || !viewAttached) return;
     const editorDom = editor.view.dom as HTMLElement;
     const focus = (e: MouseEvent) => {
       if (!editorDom.contains(e.target as Node)) return;
@@ -148,7 +151,7 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
     };
     document.addEventListener("mousedown", focus, true);
     return () => document.removeEventListener("mousedown", focus, true);
-  }, [mounted, editor, editable]);
+  }, [mounted, editor, editable, viewAttached]);
 
   useEffect(() => {
     if (!mounted || !editor) return;

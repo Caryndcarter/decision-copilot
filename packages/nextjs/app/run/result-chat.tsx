@@ -93,6 +93,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     return [];
   });
   const [input, setInput] = useState("");
+  const [isResearch, setIsResearch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -143,7 +144,10 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     const tag = researchStarterTag;
     const researchStarter = tag
       ? { label: tag.label, group_title: tag.groupTitle }
+      : isResearch
+      ? { label: text }
       : undefined;
+    setIsResearch(false);
 
     try {
       const body: {
@@ -283,19 +287,34 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about the analysis, or edit a research starter from above…"
+            placeholder={isResearch ? "Ask a research question — answer will be saved to Research output…" : "Ask about the analysis, or edit a research starter from above…"}
             disabled={loading}
             rows={3}
             className="min-h-[5rem] flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
             aria-label="Question about the analysis"
           />
-          <button
-            type="submit"
-            disabled={loading || !input.trim()}
-            className="shrink-0 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60 sm:mb-0.5"
-          >
-            Send
-          </button>
+          <div className="flex shrink-0 flex-col gap-2 sm:mb-0.5">
+            <button
+              type="button"
+              onClick={() => setIsResearch((r) => !r)}
+              disabled={loading}
+              title={isResearch ? "Research mode on — answer will be saved to Research output" : "Toggle to save answer to Research output"}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60 ${
+                isResearch
+                  ? "border-indigo-400 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                  : "border-slate-300 bg-white text-slate-500 hover:bg-slate-50"
+              }`}
+            >
+              {isResearch ? "Research ✓" : "Research"}
+            </button>
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+            >
+              Send
+            </button>
+          </div>
         </div>
       </form>
     </div>

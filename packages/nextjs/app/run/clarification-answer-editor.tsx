@@ -3,6 +3,7 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useCallback, useImperativeHandle, useMemo, useRef, useState, forwardRef } from "react";
+import { useTiptapViewAttached } from "./use-tiptap-view-attached";
 
 function textToContent(text: string) {
   return {
@@ -77,6 +78,8 @@ export const ClarificationAnswerEditor = forwardRef<
     [editorKey, value],
   );
 
+  const viewAttached = useTiptapViewAttached(editor);
+
   const getValue = useCallback(() => (editor ? contentToText(editor.getJSON()) : ""), [editor]);
   useImperativeHandle(ref, () => ({ getValue }), [getValue]);
 
@@ -94,7 +97,7 @@ export const ClarificationAnswerEditor = forwardRef<
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!mounted || !editor) return;
+    if (!mounted || !editor || !viewAttached) return;
     const editorDom = editor.view.dom as HTMLElement;
     const focus = (e: MouseEvent) => {
       if (!editorDom.contains(e.target as Node)) return;
@@ -105,7 +108,7 @@ export const ClarificationAnswerEditor = forwardRef<
     };
     document.addEventListener("mousedown", focus, true);
     return () => document.removeEventListener("mousedown", focus, true);
-  }, [mounted, editor]);
+  }, [mounted, editor, viewAttached]);
 
   useEffect(() => {
     if (!mounted || !editor) return;

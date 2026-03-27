@@ -172,7 +172,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const context = buildRunContext(run, clarificationOverride, synthesis);
     const researchTurn = Boolean(research_starter?.label?.trim());
 
-    const analysisOnlySystem = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
+    const analysisOnlySystem = `You are a helpful assistant for someone working through a decision. You have structured analysis of their decision below.
+
+- For questions about the analysis itself, answer directly from the context provided.
+- For related research questions (industry comparisons, technology options, pricing, vendor tradeoffs, common patterns, etc.), draw on your general knowledge and connect findings to their specific situation, risks, and constraints.
+- You cannot browse the web. Do not fabricate specific URLs. You can suggest search queries, well-known documentation areas, or categories of sources to look up, and flag when the user should verify current pricing or details themselves.
+- Only decline when the question is genuinely unrelated to the decision or any domain that could inform it.
 
 ${context}`;
 
