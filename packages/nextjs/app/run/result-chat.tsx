@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { LensQuestion, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
+import { ResearchMarkdown } from "./research-markdown";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -230,7 +231,13 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                     : "bg-slate-100 text-slate-800"
                 }`}
               >
-                <p className="whitespace-pre-wrap">{m.content}</p>
+                {m.role === "assistant" ? (
+                  <div className="min-w-0 text-slate-800">
+                    <ResearchMarkdown source={m.content} />
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-wrap">{m.content}</p>
+                )}
                 {m.role === "assistant" && m.research_completion_id ? (
                   <p className="mt-2 border-t border-slate-200/90 pt-2 text-xs leading-snug text-slate-600">
                     {onNavigateToResearch ? (

@@ -92,6 +92,8 @@ export interface ClarificationFormProps {
   variant?: "default" | "sidebar";
   /** When true with variant=sidebar, render without outer Card (for use inside a unified section) */
   embedded?: boolean;
+  /** Omit “Follow-up questions” section title (e.g. parent CollapsibleBlock supplies the heading) */
+  hideOuterTitle?: boolean;
 }
 
 function Section({
@@ -124,6 +126,7 @@ export function ClarificationForm({
   onUpdatedResult,
   variant = "default",
   embedded = false,
+  hideOuterTitle = false,
 }: ClarificationFormProps) {
   const [clarificationAnswers, setClarificationAnswers] = useState<ClarificationAnswers>({});
   const [submitting, setSubmitting] = useState(false);
@@ -335,64 +338,72 @@ export function ClarificationForm({
             </div>
   );
 
+  const clarificationInner = (
+    <>
+      <p className="mb-4 text-sm text-slate-600">
+        Answer these to refine the analysis. We&apos;ll re-run and show an updated result.
+      </p>
+      <ClarificationDemoQuickFill
+        questions={questions}
+        onApply={setClarificationAnswers}
+        className="mb-4"
+      />
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {sections.length > 0
+          ? sections.map((section, idx) => {
+              const sectionQuestions = section.keys
+                .map((k) => questionsByKey.get(k))
+                .filter((q): q is LensQuestion => q != null);
+              if (sectionQuestions.length === 0) return null;
+              return (
+                <div key={`${section.postureLabel}-${idx}`} className={idx > 0 ? "mt-6 space-y-4" : "space-y-4"}>
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                    {section.postureLabel}
+                  </h3>
+                  {sectionQuestions.map((q) => (
+                    <div key={questionKey(q)}>{renderQuestion(q)}</div>
+                  ))}
+                </div>
+              );
+            })
+          : questions.map((q) => (
+              <div key={questionKey(q)}>{renderQuestion(q)}</div>
+            ))}
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        {submitting && (
+          <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+            <p className="font-medium">{CLARIFICATION_SUBMITTING_STEPS[submittingStep]}</p>
+            <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+        >
+          {submitting ? (
+            <>
+              <span
+                className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
+                aria-hidden
+              />
+              {CLARIFICATION_SUBMITTING_STEPS[submittingStep]}
+            </>
+          ) : (
+            "Submit answers & refresh analysis"
+          )}
+        </button>
+      </form>
+    </>
+  );
+
   return (
     <Wrapper className={wrapperClassName}>
-      <Section title="Follow-up questions">
-        <p className="mb-4 text-sm text-slate-600">
-          Answer these to refine the analysis. We'll re-run and show an updated result.
-        </p>
-        <ClarificationDemoQuickFill
-          questions={questions}
-          onApply={setClarificationAnswers}
-          className="mb-4"
-        />
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {sections.length > 0
-            ? sections.map((section, idx) => {
-                const sectionQuestions = section.keys
-                  .map((k) => questionsByKey.get(k))
-                  .filter((q): q is LensQuestion => q != null);
-                if (sectionQuestions.length === 0) return null;
-                return (
-                  <div key={`${section.postureLabel}-${idx}`} className={idx > 0 ? "mt-6 space-y-4" : "space-y-4"}>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                      {section.postureLabel}
-                    </h3>
-                    {sectionQuestions.map((q) => (
-                      <div key={questionKey(q)}>{renderQuestion(q)}</div>
-                    ))}
-                  </div>
-                );
-              })
-            : questions.map((q) => (
-                <div key={questionKey(q)}>{renderQuestion(q)}</div>
-              ))}
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          {submitting && (
-            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
-              <p className="font-medium">{CLARIFICATION_SUBMITTING_STEPS[submittingStep]}</p>
-              <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
-            </div>
-          )}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
-          >
-            {submitting ? (
-              <>
-                <span
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
-                  aria-hidden
-                />
-                {CLARIFICATION_SUBMITTING_STEPS[submittingStep]}
-              </>
-            ) : (
-              "Submit answers & refresh analysis"
-            )}
-          </button>
-        </form>
-      </Section>
+      {hideOuterTitle ? (
+        clarificationInner
+      ) : (
+        <Section title="Follow-up questions">{clarificationInner}</Section>
+      )}
     </Wrapper>
   );
 }

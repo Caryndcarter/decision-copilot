@@ -98,6 +98,8 @@ export interface ResearchStarterDemosProps {
   onPick: (pick: ResearchStarterPick) => void;
   onClearTag: () => void;
   disabled?: boolean;
+  /** Lighter layout when wrapped in a parent heading (e.g. CollapsibleBlock) */
+  compact?: boolean;
 }
 
 export function ResearchStarterDemos({
@@ -106,22 +108,37 @@ export function ResearchStarterDemos({
   onPick,
   onClearTag,
   disabled = false,
+  compact = false,
 }: ResearchStarterDemosProps) {
   const researchGroups = researchStarterGroupsForRun(demoScenarioId);
 
   return (
-    <div className="rounded-lg border-2 border-dashed border-violet-300 bg-violet-50/50 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
-          Demo
-        </span>
-        <p className="text-sm text-violet-700">Research starters — try a sample prompt</p>
-      </div>
-      <p className="mt-2 text-xs text-violet-600">
-        {demoScenarioId
-          ? "Like the clarification quick-fill: these pre-fill a research-style request in the chat below—you can edit before sending. Replies show a short summary in chat; open the link for the full write-up on the left."
-          : "Pre-fill sample research requests in the chat below, or type your own. Tagged replies summarize in chat; use the link for the full answer in Research output. Use intake “Demo” to narrow which starters appear."}
-      </p>
+    <div
+      className={
+        compact
+          ? ""
+          : "rounded-lg border-2 border-dashed border-violet-300 bg-violet-50/50 p-4"
+      }
+    >
+      {!compact ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
+              Demo
+            </span>
+            <p className="text-sm text-violet-700">Research starters — try a sample prompt</p>
+          </div>
+          <p className="mt-2 text-xs text-violet-600">
+            {demoScenarioId
+              ? "Like the clarification quick-fill: these pre-fill a research-style request in the chat below—you can edit before sending. Replies show a short summary in chat; open the link for the full write-up on the left."
+              : "Pre-fill sample research requests in the chat below, or type your own. Tagged replies summarize in chat; use the link for the full answer in Research output. Use intake “Demo” to narrow which starters appear."}
+          </p>
+        </>
+      ) : (
+        <p className="mb-3 text-xs text-violet-700">
+          Click a label to pre-fill the chat box. Use intake &ldquo;Demo&rdquo; to narrow which scenarios appear.
+        </p>
+      )}
       {activeStarter ? (
         <p className="mt-2 text-xs text-violet-800">
           <span className="font-medium">Tagged as:</span> {activeStarter.groupTitle} · {activeStarter.label}
@@ -135,7 +152,7 @@ export function ResearchStarterDemos({
           </button>
         </p>
       ) : null}
-      <div className="mt-4 space-y-4">
+      <div className={compact ? "space-y-4" : "mt-4 space-y-4"}>
         {researchGroups.map((group) => (
           <div key={group.title}>
             <p className="text-sm font-medium text-violet-800">{group.title}</p>

@@ -92,12 +92,15 @@ function AnsweredQuestionsSidebar({
   answers,
   sections = [],
   embedded = false,
+  hideOuterTitle = false,
   onSave,
 }: {
   questions: LensQuestion[];
   answers: ClarificationAnswersMap;
   sections?: ClarificationSection[];
   embedded?: boolean;
+  /** Omit top “Follow-up questions” heading (parent supplies title, e.g. CollapsibleBlock) */
+  hideOuterTitle?: boolean;
   onSave?: (answers: ClarificationAnswersMap) => void;
 }) {
   const [draftAnswers, setDraftAnswers] = useState<ClarificationAnswersMap>({ ...answers });
@@ -211,12 +214,20 @@ function AnsweredQuestionsSidebar({
 
   return (
     <div className={wrapperClass}>
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-        Follow-up questions
-      </h2>
-      <p className="mt-1 mb-4 text-sm text-slate-600">
-        The analysis on the left has been updated with your answers below. Edit inline; changes save when you click away.
-      </p>
+      {hideOuterTitle ? (
+        <p className="mb-4 text-sm text-slate-600">
+          Edit your answers below; changes save when you leave a field.
+        </p>
+      ) : (
+        <>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Follow-up questions
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-slate-600">
+            The analysis on the left has been updated with your answers below. Edit inline; changes save when you click away.
+          </p>
+        </>
+      )}
       <ClarificationDemoQuickFill questions={questions} onApply={(next) => persist(next)} className="mb-4" />
       <div className="space-y-4">
         {sections.length > 0
@@ -1054,30 +1065,55 @@ export function ChatContent() {
                 </p>
               </div>
               <div className="p-4 space-y-6">
-                {hasPendingQuestions ? (
-                  <ClarificationForm
-                    result={result}
-                    onUpdatedResult={handleUpdatedResult}
-                    variant="sidebar"
-                    embedded
-                  />
-                ) : lastClarificationQuestions && lastClarificationAnswers ? (
-                  <AnsweredQuestionsSidebar
-                    questions={lastClarificationQuestions}
-                    answers={lastClarificationAnswers}
-                    sections={result.clarification_question_sections ?? []}
-                    embedded
-                    onSave={(newAnswers) => {
-                      setLastClarificationAnswers(newAnswers);
-                      if (lastClarificationQuestions?.length) {
-                        setStoredSnapshot(result.run_id, lastClarificationQuestions, newAnswers);
-                      }
-                    }}
-                  />
-                ) : null}
+                {(hasPendingQuestions || hasAnsweredSnapshot) && (
+                  <CollapsibleBlock
+                    id="sidebar-clarification"
+                    title="Follow-up questions"
+                    subtitle={
+                      hasPendingQuestions
+                        ? "Grouped by posture. Submit when done to refresh the analysis."
+                        : "Grouped by posture. Edit anytime; changes save when you leave a field."
+                    }
+                    defaultOpen={hasPendingQuestions}
+                    className="border-sky-200 bg-white"
+                    bodyClassName="px-3 py-4"
+                  >
+                    {hasPendingQuestions ? (
+                      <ClarificationForm
+                        result={result}
+                        onUpdatedResult={handleUpdatedResult}
+                        variant="sidebar"
+                        embedded
+                        hideOuterTitle
+                      />
+                    ) : (
+                      <AnsweredQuestionsSidebar
+                        questions={lastClarificationQuestions!}
+                        answers={lastClarificationAnswers!}
+                        sections={result.clarification_question_sections ?? []}
+                        embedded
+                        hideOuterTitle
+                        onSave={(newAnswers) => {
+                          setLastClarificationAnswers(newAnswers);
+                          if (lastClarificationQuestions?.length) {
+                            setStoredSnapshot(result.run_id, lastClarificationQuestions, newAnswers);
+                          }
+                        }}
+                      />
+                    )}
+                  </CollapsibleBlock>
+                )}
 
-                <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-6" : ""}>
+                <CollapsibleBlock
+                  id="sidebar-research-starters"
+                  title="Research starters"
+                  subtitle="Pre-fill the chat below; tagged replies also appear in Research output on the left."
+                  defaultOpen
+                  className="border-violet-200 bg-white"
+                  bodyClassName="px-3 py-4"
+                >
                   <ResearchStarterDemos
+                    compact
                     demoScenarioId={result.demo_scenario_id}
                     activeStarter={researchStarterTag}
                     onPick={(pick) => {
@@ -1087,7 +1123,7 @@ export function ChatContent() {
                     onClearTag={() => setResearchStarterTag(null)}
                     disabled={chatLoading}
                   />
-                </div>
+                </CollapsibleBlock>
 
                 <div className="border-t border-slate-200 pt-6">
                   <ResultChat
