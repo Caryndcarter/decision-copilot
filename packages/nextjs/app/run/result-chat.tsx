@@ -218,7 +218,8 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         <p className="mt-1 text-xs leading-snug text-slate-500">
           <span className="font-medium text-slate-600">Send</span> — Q&amp;A on this run.{" "}
           <span className="font-medium text-slate-600">Research</span> — longer investigative reply (suggested
-          lookups, structured sections); full text is saved under Research output. No live web browsing.
+          lookups, structured sections); full text is saved under Research output. Research turns may use your
+          provider&apos;s live web search when available.
         </p>
       </div>
 

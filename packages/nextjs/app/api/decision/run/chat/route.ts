@@ -5,6 +5,7 @@ import { looksLikeFreeFormResearchRequest, researchLabelFromUserMessage } from "
 import {
   clampResearchSections,
   fallbackResearchSections,
+  insertWebSearchSourcesBeforeTrailer,
   isMeaningfulResearchText,
   splitResearchStructuredResponse,
   summarizeForResearchChat,
@@ -111,6 +112,25 @@ function buildRunContext(
     }
   }
 
+  if (result.research_completions?.length) {
+    parts.push("\n## Research completed for this decision");
+    parts.push("The user has run the following research tasks. Use these findings when answering follow-up questions.");
+    for (const rc of result.research_completions) {
+      parts.push(`\n### ${rc.label}`);
+      if (rc.summary) parts.push(`Key finding: ${rc.summary}`);
+      if (rc.main_answer) {
+        const excerpt = rc.main_answer.length > 600
+          ? rc.main_answer.slice(0, 600).replace(/\s+\S*$/, "") + "…"
+          : rc.main_answer;
+        parts.push(excerpt);
+      } else if (rc.sections?.length) {
+        for (const s of rc.sections.slice(0, 3)) {
+          parts.push(`**${s.heading}:** ${s.body.slice(0, 300)}${s.body.length > 300 ? "…" : ""}`);
+        }
+      }
+    }
+  }
+
   if (synthesis) {
     parts.push("\n## Cross-provider synthesis");
     parts.push(`Providers compared: ${synthesis.providers.join(", ")}`);
@@ -173,19 +193,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const context = buildRunContext(run, clarificationOverride, synthesis);
 
     const trimmedMessage = newMessage.trim();
-    const explicitStarter =
+    type ResearchStarterRef = { label: string; group_title?: string };
+    const explicitStarter: ResearchStarterRef | undefined =
       research_starter?.label?.trim() ?
         {
           label: research_starter.label.trim(),
           ...(research_starter.group_title?.trim() ? { group_title: research_starter.group_title.trim() } : {}),
         }
       : undefined;
-    const inferredStarter =
+    const inferredStarter: ResearchStarterRef | undefined =
       !explicitStarter && looksLikeFreeFormResearchRequest(trimmedMessage) ?
         { label: researchLabelFromUserMessage(trimmedMessage) }
       : undefined;
-    const effectiveStarter = explicitStarter ?? inferredStarter;
+    const effectiveStarter: ResearchStarterRef | undefined = explicitStarter ?? inferredStarter;
     const researchTurn = Boolean(effectiveStarter);
+    const researchWebSearchEnabled =
+      researchTurn && process.env.DECISION_COPILOT_DISABLE_RESEARCH_WEB_SEARCH !== "1";
 
     const analysisOnlySystem = `You are a helpful assistant for someone working through a decision. You have structured analysis of their decision below.
 
@@ -196,11 +219,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 ${context}`;
 
+    const researchWebBlock = researchWebSearchEnabled
+      ? `**Live web:** This turn may use the provider’s real-time web search. Use retrieved material in your answer; cite URLs when you rely on them; say when the user should verify dates, pricing, or policy details themselves.`
+      : `**No live web:** You cannot browse the web or verify current pages. Do not fabricate specific URLs or "I read article X" claims. Offer concrete search queries, categories of sources to open, or well-known documentation areas; say when the user should confirm dates or details themselves.`;
+
     const researchSystemPreamble = `You are a research assistant helping someone who is working through a decision. Their message is a **research-style** request (preset starter, Research mode, or a free-form question that needs external knowledge or comparisons).
 
 **Scope:** You are **not** limited to the decision analysis below. Draw on general knowledge: industry patterns, migration or rollout approaches, common risks, vendor or product ecosystem context, and what kinds of public material typically helps (official docs, engineering blogs, case studies, community write-ups). Do **not** refuse the topic as outside the provided context.
 
-**No live web:** You cannot browse the web or verify current pages. Do not fabricate specific URLs or "I read article X" claims. Offer concrete search queries, categories of sources to open, or well-known documentation areas; say when the user should confirm dates or details themselves.
+${researchWebBlock}
 
 **Grounding:** Use the decision context below to tailor examples and connect findings to their risks, stakeholders, constraints, and open questions when relevant.
 
@@ -216,9 +243,11 @@ The user sent a **research-style** request (starter, explicit Research mode, or 
 **Part 2 — After the main answer:** On its own line, output exactly:
 RESEARCH_SECTIONS_JSON
 Then one raw JSON object (no markdown code fence) with this exact shape:
-{"sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
+{"summary":"one sentence capturing the key finding or bottom line (max 20 words)","sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
 
-Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of suggested search queries or resource types, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"sections":[]}
+The "summary" field is required: write a single sentence (max 20 words) that captures the most important takeaway or bottom line from your answer — something substantive, not a restatement of the question. Example: "Vercel costs 3-5x more than Fargate at scale; the gap widens past ~10M requests/month."
+
+Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of suggested search queries or resource types, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"summary":"…","sections":[]}
 
 Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JSON inside Part 1.`;
 
@@ -235,11 +264,18 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
     const client = getClient(run.llm_provider ?? "openai");
     const response = await client.run(chatMessages, {
       temperature: 0.5,
-      maxTokens: researchTurn ? 2048 : 1024,
+      maxTokens: researchTurn ? (researchWebSearchEnabled ? 4096 : 2048) : 1024,
+      enableWebSearch: researchWebSearchEnabled,
     });
 
-    const { displayContent, supplementarySections, jsonTrailerOk } = splitResearchStructuredResponse(response.content);
-    const fullAnswerText = displayContent.trim() || response.content.trim();
+    const ws = response.webSearch?.sources;
+    const rawForSplit =
+      researchTurn && ws && ws.length > 0
+        ? insertWebSearchSourcesBeforeTrailer(response.content, ws)
+        : response.content;
+
+    const { displayContent, supplementarySections, jsonTrailerOk, summary } = splitResearchStructuredResponse(rawForSplit);
+    const fullAnswerText = displayContent.trim() || rawForSplit.trim();
 
     let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
     let assistantMessage: {
@@ -260,18 +296,19 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
         ...(effectiveStarter.group_title?.trim()
           ? { group_title: effectiveStarter.group_title.trim() }
           : {}),
+        ...(summary ? { summary } : {}),
         completed_at: new Date().toISOString(),
         ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),
         ...(jsonTrailerOk && isMeaningfulResearchText(mainProse) ? { main_answer: mainProse } : {}),
       };
       research_completions = [...research_completions, entry];
-      const summary = summarizeForResearchChat(
+      const chatSummary = summarizeForResearchChat(
         fullAnswerText,
         jsonTrailerOk ? supplementarySections : null
       );
       assistantMessage = {
         role: "assistant",
-        content: summary,
+        content: chatSummary,
         research_completion_id: research_id,
       };
     } else {

@@ -3,23 +3,47 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
+import { remarkLinkifyBareUrls } from "./remark-linkify-bare-urls";
 
 const mdHeadingClass =
   "mb-2 mt-4 text-sm font-semibold text-slate-900 first:mt-0 [&+ul]:mt-1 [&+ol]:mt-1";
 
+/** Models often emit markdown links without a scheme; browsers treat those as site-relative paths. */
+function ensureClickableHref(href: string | undefined): string | undefined {
+  if (href == null) return undefined;
+  const h = href.trim();
+  if (!h) return undefined;
+  if (/^(javascript|data|vbscript):/i.test(h)) return undefined;
+  if (/^(https?|mailto|tel):/i.test(h)) return h;
+  if (h.startsWith("//")) return `https:${h}`;
+  if (h.startsWith("#") || h.startsWith("/")) return h;
+  if (/^www\./i.test(h)) return `https://${h}`;
+  // host.tld/... without scheme (common in LLM markdown)
+  if (/^[a-z0-9][-a-z0-9.]*\.[a-z]{2,}([/?#]|$)/i.test(h)) {
+    return `https://${h}`;
+  }
+  return h;
+}
+
 const shared: Partial<Components> = {
   strong: ({ children }) => <strong className="font-semibold text-slate-900">{children}</strong>,
   em: ({ children }) => <em className="italic text-slate-800">{children}</em>,
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      className="break-words font-medium text-violet-700 underline decoration-violet-200 underline-offset-2 hover:text-violet-900"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => {
+    const resolved = ensureClickableHref(typeof href === "string" ? href : undefined);
+    if (!resolved) {
+      return <span className="break-words text-slate-800">{children}</span>;
+    }
+    return (
+      <a
+        href={resolved}
+        className="break-words font-medium text-violet-700 underline decoration-violet-200 underline-offset-2 hover:text-violet-900"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {children}
+      </a>
+    );
+  },
   code: ({ className, children }) => {
     const block = Boolean(className?.startsWith("language-"));
     if (block) {
@@ -78,7 +102,7 @@ export function ResearchMarkdown({ source }: { source: string }) {
   if (!trimmed) return null;
   return (
     <div className="min-w-0 text-sm leading-relaxed">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={blockComponents}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkLinkifyBareUrls]} components={blockComponents}>
         {trimmed}
       </ReactMarkdown>
     </div>
@@ -91,7 +115,7 @@ export function ResearchMarkdownInline({ source }: { source: string }) {
   if (!trimmed) return null;
   return (
     <span className="inline min-w-0">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={inlineComponents}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkLinkifyBareUrls]} components={inlineComponents}>
         {trimmed}
       </ReactMarkdown>
     </span>

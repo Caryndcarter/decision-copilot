@@ -11,6 +11,7 @@ import type {
   LLMRequestOptions,
   LLMResponse,
   LLMError,
+  WebSearchSource,
 } from "./types";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
@@ -82,8 +83,7 @@ export async function run(
     requestBody.system = system;
   }
 
-  // Add tool for structured output if schema provided
-  // Anthropic uses tool_use for structured JSON output
+  // Structured JSON tool OR hosted web search (not both in one request).
   if (options.schema) {
     requestBody.tools = [
       {
@@ -93,6 +93,14 @@ export async function run(
       },
     ];
     requestBody.tool_choice = { type: "tool", name: "structured_response" };
+  } else if (options.enableWebSearch) {
+    requestBody.tools = [
+      {
+        type: "web_search_20250305",
+        name: "web_search",
+        max_uses: 8,
+      },
+    ];
   }
 
   const response = await fetch(ANTHROPIC_API_URL, {
@@ -131,48 +139,74 @@ export async function run(
     throw createError("INVALID_JSON", `Anthropic response was not valid JSON: ${rawBody.slice(0, 100)}`, true);
   }
 
-  // Extract content - handle both text and tool_use responses
   let content = "";
   let parsed: unknown;
+  const webSources: WebSearchSource[] = [];
+  const seenUris = new Set<string>();
 
-  for (const block of data.content ?? []) {
-    if ((block as { type?: string }).type === "text") {
-      const text = (block as { text?: string }).text ?? "";
-      content += text;
-      // If we requested schema but got no tool_use, model may have returned JSON in text
-      if (!parsed && text.trim().startsWith("{")) {
-        const obj = safeJsonParse(text.trim());
+  const pushSource = (uri: string | undefined, title?: string) => {
+    if (!uri || seenUris.has(uri)) return;
+    seenUris.add(uri);
+    webSources.push({ uri, title });
+  };
+
+  const blocks = Array.isArray(data.content) ? data.content : [];
+  for (const block of blocks) {
+    const b = block as Record<string, unknown>;
+    const type = b.type as string | undefined;
+
+    if (type === "text" && typeof b.text === "string") {
+      content += b.text;
+      if (!parsed && options.schema && b.text.trim().startsWith("{")) {
+        const obj = safeJsonParse(b.text.trim());
         if (obj && typeof obj === "object" && !Array.isArray(obj)) {
           parsed = obj;
         }
       }
-    } else if (
-      (block as { type?: string; name?: string }).type === "tool_use" &&
-      (block as { name?: string }).name === "structured_response"
-    ) {
-      const input = (block as { input?: unknown }).input;
+      const citations = b.citations as Array<{ url?: string; title?: string }> | undefined;
+      for (const c of citations ?? []) {
+        pushSource(c.url, c.title);
+      }
+    } else if (type === "tool_use" && b.name === "structured_response") {
+      const input = b.input;
       if (input !== undefined && input !== null) {
         parsed = typeof input === "string" ? safeJsonParse(input) : input;
         content = typeof parsed === "object" && parsed !== null ? JSON.stringify(parsed) : String(input);
       }
+    } else if (type === "web_search_tool_result") {
+      const inner = b.content;
+      const rows = Array.isArray(inner) ? inner : [];
+      for (const row of rows) {
+        if (!row || typeof row !== "object") continue;
+        const r = row as { type?: string; url?: string; title?: string };
+        if (r.type === "web_search_result") {
+          pushSource(r.url, r.title);
+        }
+      }
     }
   }
+
+  const usage = data.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+  const modelOut = typeof data.model === "string" ? data.model : model;
+  const stopReason = typeof data.stop_reason === "string" ? data.stop_reason : undefined;
 
   return {
     content,
     parsed,
-    usage: data.usage
-      ? {
-          promptTokens: data.usage.input_tokens,
-          completionTokens: data.usage.output_tokens,
-          totalTokens: data.usage.input_tokens + data.usage.output_tokens,
-        }
-      : undefined,
+    usage:
+      usage && (usage.input_tokens !== undefined || usage.output_tokens !== undefined)
+        ? {
+            promptTokens: usage.input_tokens ?? 0,
+            completionTokens: usage.output_tokens ?? 0,
+            totalTokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+          }
+        : undefined,
     meta: {
-      model: data.model ?? model,
+      model: modelOut,
       provider: "anthropic",
-      finishReason: data.stop_reason,
+      finishReason: stopReason,
     },
+    ...(webSources.length ? { webSearch: { sources: webSources } } : {}),
   };
 }
 

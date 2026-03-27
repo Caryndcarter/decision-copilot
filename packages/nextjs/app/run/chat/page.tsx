@@ -301,7 +301,7 @@ function RunWithDifferentAIButton({
         onClick={() => setShowModal(true)}
         className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
       >
-        Run with different AI
+        Different AI
       </button>
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -849,8 +849,11 @@ export function ChatContent() {
                               }}
                             >
                               <span className="text-sm font-medium text-slate-800">
-                                {r.group_title ? `${r.group_title} · ${r.label}` : r.label}
+                                {r.summary ?? (r.group_title ? `${r.group_title} · ${r.label}` : r.label)}
                               </span>
+                              {r.summary && (
+                                <span className="text-xs text-slate-400">{r.group_title ? `${r.group_title} · ` : ""}{r.label}</span>
+                              )}
                               <span className="text-xs text-slate-500">
                                 {new Date(r.completed_at).toLocaleString(undefined, {
                                   dateStyle: "medium",
@@ -875,7 +878,7 @@ export function ChatContent() {
               onClick={() => setShowRerunModal(true)}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
-              Run with different posture
+              Different posture
             </button>
             {availableOtherProviders.length > 0 && (
               <RunWithDifferentAIButton

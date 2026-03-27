@@ -38,11 +38,14 @@ export function ResearchOutputPanel({
         </p>
       ) : (
         completions.map((c, i) => {
-          const title = c.group_title ? `${c.group_title} · ${c.label}` : c.label;
-          const subtitle = new Date(c.completed_at).toLocaleString(undefined, {
+          const title = c.summary ?? (c.group_title ? `${c.group_title} · ${c.label}` : c.label);
+          const dateStr = new Date(c.completed_at).toLocaleString(undefined, {
             dateStyle: "medium",
             timeStyle: "short",
           });
+          const subtitle = c.summary
+            ? <><span className="text-slate-400 mr-1">{c.group_title ? `${c.group_title} · ` : ""}{c.label}</span>· {dateStr}</>
+            : dateStr;
           const sectionsWithBody = (c.sections ?? []).filter((s) => isMeaningfulResearchText(s.body));
           const hasMain = Boolean(c.main_answer && isMeaningfulResearchText(c.main_answer));
           const hasExtras = sectionsWithBody.length > 0;

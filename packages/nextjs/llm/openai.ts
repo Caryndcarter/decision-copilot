@@ -11,6 +11,7 @@ import type {
   LLMRequestOptions,
   LLMResponse,
   LLMError,
+  WebSearchSource,
 } from "./types";
 
 const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
@@ -42,7 +43,11 @@ export async function run(
 ): Promise<LLMResponse> {
   const apiKey = getApiKey();
   const messages = normalizeMessages(prompt);
-  const model = options.model ?? DEFAULT_MODEL;
+  const baseModel = options.model ?? DEFAULT_MODEL;
+  const useWebSearch = Boolean(options.enableWebSearch && !options.schema);
+  const model = useWebSearch
+    ? (process.env.OPENAI_WEB_SEARCH_MODEL?.trim() || "gpt-4o-search-preview")
+    : baseModel;
 
   const requestBody: Record<string, unknown> = {
     model,
@@ -81,7 +86,10 @@ export async function run(
 
   const data = await response.json();
   const choice = data.choices?.[0];
-  const content = choice?.message?.content ?? "";
+  const msg = choice?.message as
+    | { content?: string | null; annotations?: Array<{ type?: string; url?: string; title?: string }> }
+    | undefined;
+  const content = typeof msg?.content === "string" ? msg.content : "";
 
   let parsed: unknown;
   if (options.schema) {
@@ -89,6 +97,15 @@ export async function run(
       parsed = JSON.parse(content);
     } catch {
       // Content wasn't valid JSON despite schema request
+    }
+  }
+
+  const webSources: WebSearchSource[] = [];
+  const seen = new Set<string>();
+  for (const a of msg?.annotations ?? []) {
+    if (a.type === "url_citation" && a.url && !seen.has(a.url)) {
+      seen.add(a.url);
+      webSources.push({ uri: a.url, title: a.title });
     }
   }
 
@@ -107,6 +124,7 @@ export async function run(
       provider: "openai",
       finishReason: choice?.finish_reason,
     },
+    ...(webSources.length ? { webSearch: { sources: webSources } } : {}),
   };
 }
 

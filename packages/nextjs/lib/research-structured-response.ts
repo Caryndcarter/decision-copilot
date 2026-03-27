@@ -2,6 +2,27 @@ import type { ResearchSection } from "@/types/decision";
 
 const DELIM = "\nRESEARCH_SECTIONS_JSON\n";
 
+/** Insert a markdown sources block before `RESEARCH_SECTIONS_JSON` so Part 2 JSON still parses. */
+export function insertWebSearchSourcesBeforeTrailer(
+  raw: string,
+  sources: { title?: string; uri: string }[],
+): string {
+  if (!sources.length) return raw;
+  const seen = new Map<string, { title?: string; uri: string }>();
+  for (const s of sources) {
+    if (s.uri && !seen.has(s.uri)) seen.set(s.uri, s);
+  }
+  const lines = [...seen.values()].map((s) => {
+    const label = (s.title ?? s.uri).replace(/\]/g, "\\]");
+    return `- [${label}](${s.uri})`;
+  });
+  const footer = `### Sources (web)\n${lines.join("\n")}`;
+  const idx = raw.lastIndexOf(DELIM);
+  if (idx === -1) return `${raw.trimEnd()}\n\n${footer}`;
+  const jsonPart = raw.slice(idx + DELIM.length);
+  return `${raw.slice(0, idx).trimEnd()}\n\n${footer}\n${DELIM}${jsonPart}`;
+}
+
 /** NBSP, ZWSP, word joiner, BOM — often slip through .trim() but render as empty. */
 const INVISIBLE_CHARS = /[\u00a0\u200b\u200c\u200d\u2060\ufeff]/g;
 
@@ -56,6 +77,8 @@ export function splitResearchStructuredResponse(raw: string): {
   supplementarySections: ResearchSection[] | null;
   /** True when delimiter present and JSON parsed with a valid `sections` array */
   jsonTrailerOk: boolean;
+  /** One-sentence model-generated summary of the key finding, if present */
+  summary?: string;
 } {
   const idx = raw.lastIndexOf(DELIM);
   if (idx === -1) {
@@ -67,7 +90,7 @@ export function splitResearchStructuredResponse(raw: string): {
   jsonPart = unwrapJsonFence(jsonPart);
 
   try {
-    const parsed = JSON.parse(jsonPart) as { sections?: unknown };
+    const parsed = JSON.parse(jsonPart) as { sections?: unknown; summary?: unknown };
     if (!("sections" in parsed)) {
       return { displayContent, supplementarySections: null, jsonTrailerOk: false };
     }
@@ -75,7 +98,11 @@ export function splitResearchStructuredResponse(raw: string): {
     if (supplementarySections === null) {
       return { displayContent, supplementarySections: null, jsonTrailerOk: false };
     }
-    return { displayContent, supplementarySections, jsonTrailerOk: true };
+    const summary =
+      typeof parsed.summary === "string" && isMeaningfulResearchText(parsed.summary)
+        ? parsed.summary.trim().slice(0, 200)
+        : undefined;
+    return { displayContent, supplementarySections, jsonTrailerOk: true, summary };
   } catch {
     return { displayContent, supplementarySections: null, jsonTrailerOk: false };
   }

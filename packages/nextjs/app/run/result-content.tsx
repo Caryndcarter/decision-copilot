@@ -674,7 +674,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
           defaultOpen
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
         >
-          {(riskLens.top_risks?.length || canEdit) && (
+          {(riskLens.top_risks?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
               <Section title="Top risks" updated={analysisChanges.risk}>
                 {canEdit ? (
@@ -697,7 +697,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-          {(riskLens.assumptions_detected?.length || canEdit) && (
+          {(riskLens.assumptions_detected?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
               <Section title="Assumptions detected">
                 {canEdit ? (
@@ -720,7 +720,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-          {(riskLens.blind_spots?.length || canEdit) && (
+          {(riskLens.blind_spots?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
               <Section title="Blind spots">
                 {editingSection === sectionKey("risk", "blind_spots") ? (
@@ -756,7 +756,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-          {(riskLens.tradeoffs?.length || canEdit) && (
+          {(riskLens.tradeoffs?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
               <Section title="Tradeoffs">
                 {editingSection === sectionKey("risk", "tradeoffs") ? (
@@ -797,7 +797,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-          {(riskLens.remaining_uncertainty?.length || canEdit) && (
+          {(riskLens.remaining_uncertainty?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
               <Section title="Remaining uncertainty">
                 {canEdit ? (
@@ -831,7 +831,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
           defaultOpen
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
         >
-          {(reversibilityLens.irreversible_steps?.length || canEdit) && (
+          {(reversibilityLens.irreversible_steps?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
               <Section title="Irreversible steps" updated={analysisChanges.reversibility}>
                 <p className="mb-2 text-sm text-slate-600">
@@ -857,7 +857,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-          {(reversibilityLens.safe_to_try_first?.length || canEdit) && (
+          {(reversibilityLens.safe_to_try_first?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
               <Section title="Safe to try first">
                 <p className="mb-2 text-sm text-slate-600">
@@ -894,7 +894,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
           defaultOpen
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
         >
-          {(peopleLens.stakeholder_impacts?.length || canEdit) && (
+          {(peopleLens.stakeholder_impacts?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-4 shadow-sm">
               <Section title="Stakeholder impacts" updated={analysisChanges.people}>
                 <p className="mb-3 text-sm text-slate-600">Who is affected by this decision and how.</p>
@@ -942,7 +942,7 @@ export function ResultContent({ result, className = "", onRunUpdate }: ResultCon
               </Section>
             </div>
           )}
-          {(peopleLens.execution_risks?.length || canEdit) && (
+          {(peopleLens.execution_risks?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-4 shadow-sm">
               <Section title="Execution risks">
                 <p className="mb-2 text-sm text-slate-600">
