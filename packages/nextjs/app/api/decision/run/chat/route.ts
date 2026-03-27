@@ -4,6 +4,7 @@ import { getRun, replaceRun } from "@/lib/db/runs";
 import {
   clampResearchSections,
   fallbackResearchSections,
+  isMeaningfulResearchText,
   splitResearchStructuredResponse,
   summarizeForResearchChat,
 } from "@/lib/research-structured-response";
@@ -171,27 +172,39 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const context = buildRunContext(run, clarificationOverride, synthesis);
     const researchTurn = Boolean(research_starter?.label?.trim());
 
-    let systemContent = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
+    const analysisOnlySystem = `You are a helpful assistant for someone reviewing a decision analysis. Use ONLY the following context about their decision and analysis to answer their questions. Be concise and direct. If they ask something outside this context, say so and offer to focus on what's in the analysis.
 
 ${context}`;
 
-    if (researchTurn) {
-      systemContent += `
+    const researchSystemPreamble = `You are a research assistant helping someone who is working through a decision. Their message is a **research-style** request (often from a preset starter).
+
+**Scope:** You are **not** limited to the decision analysis below. Draw on general knowledge: industry patterns, migration or rollout approaches, common risks, vendor or product ecosystem context, and what kinds of public material typically helps (official docs, engineering blogs, case studies, community write-ups). Do **not** refuse the topic as outside the provided context.
+
+**No live web:** You cannot browse the web or verify current pages. Do not fabricate specific URLs or "I read article X" claims. Offer concrete search queries, categories of sources to open, or well-known documentation areas; say when the user should confirm dates or details themselves.
+
+**Grounding:** Use the decision context below to tailor examples and connect findings to their risks, stakeholders, constraints, and open questions when relevant.
+
+${context}`;
+
+    const researchFormatBlock = `
 
 ## Research reply format (required for this turn)
 The user sent a **research-style** request (from a preset starter).
 
-**Part 1 — Main answer (markdown, before the delimiter):** Write your **complete** response here: findings, reasoning, caveats, and linked sources. This is the **only** place for full narrative—the reader treats this as the primary write-up. Do not hold back detail here because of Part 2.
+**Part 1 — Main answer (markdown, before the delimiter):** Write your **complete** response here: findings, reasoning, caveats, and how to find or validate sources. This is the **only** place for full narrative—the reader treats this as the primary write-up. Do not hold back detail here because of Part 2.
 
 **Part 2 — After the main answer:** On its own line, output exactly:
 RESEARCH_SECTIONS_JSON
 Then one raw JSON object (no markdown code fence) with this exact shape:
 {"sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
 
-Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of source URLs, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"sections":[]}
+Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of suggested search queries or resource types, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"sections":[]}
 
 Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JSON inside Part 1.`;
-    }
+
+    const systemContent = researchTurn
+      ? researchSystemPreamble + researchFormatBlock
+      : analysisOnlySystem;
 
     const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: systemContent },
@@ -228,8 +241,8 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
           ? { group_title: research_starter.group_title.trim() }
           : {}),
         completed_at: new Date().toISOString(),
-        sections: sectionsToStore,
-        ...(jsonTrailerOk && mainProse ? { main_answer: mainProse } : {}),
+        ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),
+        ...(jsonTrailerOk && isMeaningfulResearchText(mainProse) ? { main_answer: mainProse } : {}),
       };
       research_completions = [...research_completions, entry];
       const summary = summarizeForResearchChat(

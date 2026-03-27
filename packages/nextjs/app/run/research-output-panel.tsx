@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isMeaningfulResearchText } from "@/lib/research-structured-response";
 import type { ResearchCompletion } from "@/types/decision";
 import { CollapsibleBlock } from "./collapsible-block";
 import { ResearchMarkdown, ResearchMarkdownInline } from "./research-markdown";
@@ -42,8 +43,8 @@ export function ResearchOutputPanel({
             dateStyle: "medium",
             timeStyle: "short",
           });
-          const sectionsWithBody = (c.sections ?? []).filter((s) => s.body.trim().length > 0);
-          const hasMain = Boolean(c.main_answer?.trim());
+          const sectionsWithBody = (c.sections ?? []).filter((s) => isMeaningfulResearchText(s.body));
+          const hasMain = Boolean(c.main_answer && isMeaningfulResearchText(c.main_answer));
           const hasExtras = sectionsWithBody.length > 0;
           const isLatest = i === completions.length - 1;
 

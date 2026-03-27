@@ -2,6 +2,16 @@ import type { ResearchSection } from "@/types/decision";
 
 const DELIM = "\nRESEARCH_SECTIONS_JSON\n";
 
+/** NBSP, ZWSP, word joiner, BOM — often slip through .trim() but render as empty. */
+const INVISIBLE_CHARS = /[\u00a0\u200b\u200c\u200d\u2060\ufeff]/g;
+
+/**
+ * True if the string has visible content after stripping invisible Unicode and trimming.
+ */
+export function isMeaningfulResearchText(s: string): boolean {
+  return s.replace(INVISIBLE_CHARS, "").trim().length > 0;
+}
+
 /**
  * Parse the JSON `sections` array. Returns null if the value is not a valid array of section objects.
  * Empty array [] is valid (model chose no supplementary blocks).
@@ -17,7 +27,7 @@ function parseSupplementarySections(raw: unknown): ResearchSection[] | null {
     if (typeof h !== "string" || typeof b !== "string") return null;
     const heading = h.trim() || "Section";
     const body = b.trim();
-    if (!body) continue;
+    if (!isMeaningfulResearchText(body)) continue;
     out.push({ heading, body });
   }
   return out;
@@ -73,7 +83,8 @@ export function splitResearchStructuredResponse(raw: string): {
 
 /** When the model omits JSON, show the whole reply as one section in the panel. */
 export function fallbackResearchSections(displayContent: string): ResearchSection[] {
-  const body = displayContent.trim() || "(No content.)";
+  const t = displayContent.trim();
+  const body = isMeaningfulResearchText(t) ? t : "(No content.)";
   return [{ heading: "Answer", body }];
 }
 
@@ -81,10 +92,13 @@ const MAX_SECTION_BODY = 12000;
 const MAX_SECTIONS = 12;
 
 export function clampResearchSections(sections: ResearchSection[]): ResearchSection[] {
-  return sections.slice(0, MAX_SECTIONS).map((s) => ({
-    heading: s.heading.slice(0, 200),
-    body: s.body.length > MAX_SECTION_BODY ? `${s.body.slice(0, MAX_SECTION_BODY)}…` : s.body,
-  }));
+  return sections
+    .filter((s) => isMeaningfulResearchText(s.body))
+    .slice(0, MAX_SECTIONS)
+    .map((s) => ({
+      heading: s.heading.slice(0, 200),
+      body: s.body.length > MAX_SECTION_BODY ? `${s.body.slice(0, MAX_SECTION_BODY)}…` : s.body,
+    }));
 }
 
 const RESEARCH_CHAT_SUMMARY_MAX = 360;
@@ -97,7 +111,7 @@ export function summarizeForResearchChat(
   supplementarySections: ResearchSection[] | null
 ): string {
   const cleaned = displayContent.trim();
-  if (cleaned.length > 0) {
+  if (isMeaningfulResearchText(cleaned)) {
     const firstBlock = cleaned.split(/\n\n+/)[0]?.trim() ?? cleaned;
     if (firstBlock.length <= RESEARCH_CHAT_SUMMARY_MAX) return firstBlock;
     const slice = firstBlock.slice(0, RESEARCH_CHAT_SUMMARY_MAX);
@@ -107,8 +121,9 @@ export function summarizeForResearchChat(
     if (lastSpace > 60) return `${slice.slice(0, lastSpace).trim()}…`;
     return `${slice.trim()}…`;
   }
-  if (supplementarySections?.length) {
-    const s0 = supplementarySections[0];
+  const substantiveExtras = supplementarySections?.filter((s) => isMeaningfulResearchText(s.body)) ?? [];
+  if (substantiveExtras.length > 0) {
+    const s0 = substantiveExtras[0];
     const body = s0.body.trim();
     if (!body) return `${s0.heading} — see Research output for details.`;
     if (body.length <= 280) return `${s0.heading}: ${body}`;
