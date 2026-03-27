@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getRun, replaceRun } from "@/lib/db/runs";
+import { looksLikeFreeFormResearchRequest, researchLabelFromUserMessage } from "@/lib/chat-research-intent";
 import {
   clampResearchSections,
   fallbackResearchSections,
@@ -170,7 +171,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
     const context = buildRunContext(run, clarificationOverride, synthesis);
-    const researchTurn = Boolean(research_starter?.label?.trim());
+
+    const trimmedMessage = newMessage.trim();
+    const explicitStarter =
+      research_starter?.label?.trim() ?
+        {
+          label: research_starter.label.trim(),
+          ...(research_starter.group_title?.trim() ? { group_title: research_starter.group_title.trim() } : {}),
+        }
+      : undefined;
+    const inferredStarter =
+      !explicitStarter && looksLikeFreeFormResearchRequest(trimmedMessage) ?
+        { label: researchLabelFromUserMessage(trimmedMessage) }
+      : undefined;
+    const effectiveStarter = explicitStarter ?? inferredStarter;
+    const researchTurn = Boolean(effectiveStarter);
 
     const analysisOnlySystem = `You are a helpful assistant for someone working through a decision. You have structured analysis of their decision below.
 
@@ -181,7 +196,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 ${context}`;
 
-    const researchSystemPreamble = `You are a research assistant helping someone who is working through a decision. Their message is a **research-style** request (often from a preset starter).
+    const researchSystemPreamble = `You are a research assistant helping someone who is working through a decision. Their message is a **research-style** request (preset starter, Research mode, or a free-form question that needs external knowledge or comparisons).
 
 **Scope:** You are **not** limited to the decision analysis below. Draw on general knowledge: industry patterns, migration or rollout approaches, common risks, vendor or product ecosystem context, and what kinds of public material typically helps (official docs, engineering blogs, case studies, community write-ups). Do **not** refuse the topic as outside the provided context.
 
@@ -194,7 +209,7 @@ ${context}`;
     const researchFormatBlock = `
 
 ## Research reply format (required for this turn)
-The user sent a **research-style** request (from a preset starter).
+The user sent a **research-style** request (starter, explicit Research mode, or inferred desk-research question).
 
 **Part 1 — Main answer (markdown, before the delimiter):** Write your **complete** response here: findings, reasoning, caveats, and how to find or validate sources. This is the **only** place for full narrative—the reader treats this as the primary write-up. Do not hold back detail here because of Part 2.
 
@@ -233,7 +248,7 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
       research_completion_id?: string;
     };
 
-    if (researchTurn && research_starter) {
+    if (researchTurn && effectiveStarter) {
       const research_id = randomUUID();
       const mainProse = displayContent.trim();
       const sectionsToStore = jsonTrailerOk
@@ -241,9 +256,9 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
         : clampResearchSections(fallbackResearchSections(fullAnswerText));
       const entry: ResearchCompletion = {
         research_id,
-        label: research_starter.label.trim(),
-        ...(research_starter.group_title?.trim()
-          ? { group_title: research_starter.group_title.trim() }
+        label: effectiveStarter.label,
+        ...(effectiveStarter.group_title?.trim()
+          ? { group_title: effectiveStarter.group_title.trim() }
           : {}),
         completed_at: new Date().toISOString(),
         ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),

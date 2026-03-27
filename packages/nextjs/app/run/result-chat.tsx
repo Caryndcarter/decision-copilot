@@ -93,7 +93,6 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     return [];
   });
   const [input, setInput] = useState("");
-  const [isResearch, setIsResearch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -130,8 +129,13 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     el.scrollTop = el.scrollHeight;
   }, [messages, loading]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function researchLabelFromInput(text: string): string {
+    const line = text.split(/\r?\n/).find((l) => l.trim().length > 0) ?? text;
+    const t = line.trim();
+    return t.length <= 100 ? t : `${t.slice(0, 97)}…`;
+  }
+
+  async function handleSend(explicitResearch: boolean) {
     const text = input.trim();
     if (!text || loading) return;
 
@@ -142,12 +146,12 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     setLoading(true);
 
     const tag = researchStarterTag;
+    /** Demo starter always wins. Otherwise explicit Research button forces the research pipeline. */
     const researchStarter = tag
       ? { label: tag.label, group_title: tag.groupTitle }
-      : isResearch
-      ? { label: text }
-      : undefined;
-    setIsResearch(false);
+      : explicitResearch
+        ? { label: researchLabelFromInput(text), group_title: "Chat — research" }
+        : undefined;
 
     try {
       const body: {
@@ -202,12 +206,18 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     }
   }
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void handleSend(false);
+  }
+
   return (
     <div className={`rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden ${className}`}>
       <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">Chat</h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Q&amp;A with the model about this run. Each message is sent separately.
+          <span className="font-medium text-slate-600">Send</span> for normal Q&amp;A—we still auto-detect many desk-research questions.
+          <span className="font-medium text-slate-600"> Research</span> forces a longer investigative answer (structured format, saved under Research output).
         </p>
       </div>
 
@@ -218,8 +228,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
       >
         {messages.length === 0 && !loading && (
           <p className="text-sm text-slate-500">
-            Type a question below (e.g. &ldquo;What&apos;s the biggest risk?&rdquo; or &ldquo;How reversible is this?&rdquo;). Use
-            research starters above to pre-fill a longer request.
+            Use <span className="font-medium">Send</span> for quick questions, or <span className="font-medium">Research</span> when you want depth, sources to look up, and a full write-up on the left. Starters above pre-fill examples.
           </p>
         )}
         <div className="space-y-4">
@@ -287,32 +296,28 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={isResearch ? "Ask a research question — answer will be saved to Research output…" : "Ask about the analysis, or edit a research starter from above…"}
+            placeholder="Type a question… Use Send for Q&amp;A, or Research for a full investigative answer (search ideas, links to verify, structured sections)."
             disabled={loading}
             rows={3}
             className="min-h-[5rem] flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
-            aria-label="Question about the analysis"
+            aria-label="Message for chat"
           />
-          <div className="flex shrink-0 flex-col gap-2 sm:mb-0.5">
-            <button
-              type="button"
-              onClick={() => setIsResearch((r) => !r)}
-              disabled={loading}
-              title={isResearch ? "Research mode on — answer will be saved to Research output" : "Toggle to save answer to Research output"}
-              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60 ${
-                isResearch
-                  ? "border-indigo-400 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                  : "border-slate-300 bg-white text-slate-500 hover:bg-slate-50"
-              }`}
-            >
-              {isResearch ? "Research ✓" : "Research"}
-            </button>
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:mb-0.5 sm:w-auto sm:min-w-[7.5rem]">
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+              className="rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
             >
               Send
+            </button>
+            <button
+              type="button"
+              disabled={loading || !input.trim()}
+              title="Longer answer with research-style format; full write-up appears in Research output (suggested sources and queries—no live web browsing)."
+              onClick={() => void handleSend(true)}
+              className="rounded-lg border-2 border-indigo-400 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-900 shadow-sm hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60"
+            >
+              Research
             </button>
           </div>
         </div>
