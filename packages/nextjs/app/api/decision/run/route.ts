@@ -10,7 +10,9 @@ import type {
   Posture,
   DecisionRunStatus,
   LLMProviderName,
+  DemoScenarioId,
 } from "@/types/decision";
+import { parseDemoScenarioId } from "@/types/decision";
 import { runRiskLens } from "@/lenses/risk";
 import { runReversibilityLens } from "@/lenses/reversibility";
 import { runPeopleLens } from "@/lenses/people";
@@ -26,6 +28,8 @@ interface InitialRunRequest {
   intake: Omit<DecisionIntake, "decision_id"> & { decision_id?: string };
   /** LLM provider for this run (default: openai). Use "all" to run all configured providers simultaneously. */
   llm_provider?: LLMProviderName | "all";
+  /** When set, must match a known intake demo scenario id (slack-to-teams, vp-sales-underperforming, vercel-to-aws). */
+  demo_scenario_id?: string;
 }
 
 interface ClarificationRequest {
@@ -226,7 +230,8 @@ export async function POST(request: NextRequest) {
 /** Build and persist a single run for one provider. Shared by handleIntake and the "all" path. */
 async function buildSingleRun(
   intake: DecisionIntake,
-  provider: LLMProviderName
+  provider: LLMProviderName,
+  options?: { demo_scenario_id?: DemoScenarioId }
 ): Promise<DecisionRunResult> {
   const run_id = randomUUID();
 
@@ -268,6 +273,7 @@ async function buildSingleRun(
     lens_outputs_first_draft: lens_outputs,
     decision_brief_first_draft: decision_brief,
     llm_provider: provider,
+    ...(options?.demo_scenario_id ? { demo_scenario_id: options.demo_scenario_id } : {}),
   };
 
   await insertRun(result);
@@ -282,16 +288,18 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
 
   const decision_id = req.intake.decision_id || randomUUID();
   const intake: DecisionIntake = { ...req.intake, decision_id } as DecisionIntake;
+  const demo_scenario_id = parseDemoScenarioId(req.demo_scenario_id);
+  const runOptions = demo_scenario_id ? { demo_scenario_id } : undefined;
 
   // "all" mode: run all three providers in parallel, same decision_id
   if (req.llm_provider === "all") {
     const providers: LLMProviderName[] = ["openai", "anthropic", "gemini"];
-    const runs = await Promise.all(providers.map((p) => buildSingleRun(intake, p)));
+    const runs = await Promise.all(providers.map((p) => buildSingleRun(intake, p, runOptions)));
     return NextResponse.json({ runs, primary_run_id: runs[0].run_id });
   }
 
   const provider = req.llm_provider ?? "openai";
-  const result = await buildSingleRun(intake, provider);
+  const result = await buildSingleRun(intake, provider, runOptions);
   return NextResponse.json(result);
 }
 
@@ -516,6 +524,7 @@ async function handleRerunPosture(req: RerunPostureRequest): Promise<NextRespons
     lens_outputs_first_draft: lens_outputs,
     decision_brief_first_draft: decision_brief,
     llm_provider: provider,
+    ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
   };
 
   await insertRun(result);
@@ -590,6 +599,7 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
     decision_brief_first_draft: decision_brief,
     llm_provider: provider,
     chat_messages: sourceRun.chat_messages,
+    ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
   };
 
   await insertRun(result);

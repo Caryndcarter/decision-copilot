@@ -967,6 +967,7 @@ export function ChatContent() {
                       : undefined
                   }
                   synthesis={synthesis}
+                  demoScenarioId={result.demo_scenario_id}
                 />
                 </div>
               </div>

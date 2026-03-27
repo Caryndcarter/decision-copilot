@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { LensQuestion, ProviderSynthesis } from "@/types/decision";
+import type { DemoScenarioId, LensQuestion, ProviderSynthesis } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 
 export interface ChatMessage {
@@ -11,9 +11,16 @@ export interface ChatMessage {
 
 const CHAT_STORAGE_PREFIX = "decisionRunChat_";
 
-/** Preset research-style prompts (demo scenarios). UI only: fills the input; user sends manually. */
-const RESEARCH_STARTER_GROUPS: { title: string; items: { label: string; prompt: string }[] }[] = [
+type ResearchStarterGroup = {
+  scenarioId?: DemoScenarioId;
+  title: string;
+  items: { label: string; prompt: string }[];
+};
+
+/** Preset research-style prompts keyed to intake demo scenario ids. UI only: fills the input; user sends manually. */
+const SCENARIO_RESEARCH_GROUPS: ResearchStarterGroup[] = [
   {
+    scenarioId: "slack-to-teams",
     title: "Slack → Teams–style migration",
     items: [
       {
@@ -34,6 +41,7 @@ const RESEARCH_STARTER_GROUPS: { title: string; items: { label: string; prompt: 
     ],
   },
   {
+    scenarioId: "vp-sales-underperforming",
     title: "Sales leadership / performance",
     items: [
       {
@@ -49,6 +57,7 @@ const RESEARCH_STARTER_GROUPS: { title: string; items: { label: string; prompt: 
     ],
   },
   {
+    scenarioId: "vercel-to-aws",
     title: "Vercel → AWS–style hosting",
     items: [
       {
@@ -63,17 +72,29 @@ const RESEARCH_STARTER_GROUPS: { title: string; items: { label: string; prompt: 
       },
     ],
   },
-  {
-    title: "Generic",
-    items: [
-      {
-        label: "Stress-test assumptions",
-        prompt:
-          "List the three biggest hidden assumptions in our decision context. For each, suggest one specific web search (exact query) and what kind of source would count as strong evidence. (You can answer from the analysis only—no live search required yet.)",
-      },
-    ],
-  },
 ];
+
+const GENERIC_RESEARCH_GROUP: ResearchStarterGroup = {
+  title: "Generic",
+  items: [
+    {
+      label: "Stress-test assumptions",
+      prompt:
+        "List the three biggest hidden assumptions in our decision context. For each, suggest one specific web search (exact query) and what kind of source would count as strong evidence. (You can answer from the analysis only—no live search required yet.)",
+    },
+  ],
+};
+
+function researchStarterGroupsForRun(demoScenarioId?: DemoScenarioId | null): ResearchStarterGroup[] {
+  if (!demoScenarioId) {
+    return [...SCENARIO_RESEARCH_GROUPS, GENERIC_RESEARCH_GROUP];
+  }
+  const match = SCENARIO_RESEARCH_GROUPS.find((g) => g.scenarioId === demoScenarioId);
+  if (!match) {
+    return [...SCENARIO_RESEARCH_GROUPS, GENERIC_RESEARCH_GROUP];
+  }
+  return [match, GENERIC_RESEARCH_GROUP];
+}
 
 function getStoredChat(runId: string): ChatMessage[] | null {
   if (typeof window === "undefined") return null;
@@ -107,9 +128,19 @@ export interface ResultChatProps {
   clarificationContext?: { questions: LensQuestion[]; answers: ClarificationAnswersMap };
   /** Cross-provider synthesis to include in chat context */
   synthesis?: ProviderSynthesis | null;
+  /** When set (from intake demo button), only that scenario’s starters + generic are shown */
+  demoScenarioId?: DemoScenarioId | null;
 }
 
-export function ResultChat({ runId, className = "", hideHeader = false, initialMessages, clarificationContext, synthesis }: ResultChatProps) {
+export function ResultChat({
+  runId,
+  className = "",
+  hideHeader = false,
+  initialMessages,
+  clarificationContext,
+  synthesis,
+  demoScenarioId = null,
+}: ResultChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const stored = getStoredChat(runId);
     if (stored?.length) return stored;
@@ -193,6 +224,8 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
     }
   }
 
+  const researchGroups = researchStarterGroupsForRun(demoScenarioId);
+
   return (
     <div className={hideHeader ? className : `mt-8 ${className}`}>
       <div className={hideHeader ? "" : "rounded-lg border border-slate-200 bg-white shadow-sm"}>
@@ -253,10 +286,12 @@ export function ResultChat({ runId, className = "", hideHeader = false, initialM
               <p className="text-sm text-violet-700">Research starters — try a sample prompt</p>
             </div>
             <p className="mt-2 text-xs text-violet-600">
-              Matches the intake demo scenarios. Fills the box below only; you send when ready. (No auto-send or special handling yet.)
+              {demoScenarioId
+                ? "This run was started from an intake demo — showing starters for that scenario plus generic. Fills the box below only; you send when ready."
+                : "Showing starters for all demo scenarios. Use intake “Demo” buttons to limit these to one scenario next time. Fills the box below only; you send when ready."}
             </p>
             <div className="mt-4 space-y-4">
-              {RESEARCH_STARTER_GROUPS.map((group) => (
+              {researchGroups.map((group) => (
                 <div key={group.title}>
                   <p className="text-sm font-medium text-violet-800">{group.title}</p>
                   <div className="mt-2 flex flex-wrap gap-2">

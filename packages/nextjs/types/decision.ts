@@ -29,6 +29,15 @@ export type DecisionRunStatus =
 /** Which LLM provider was used for this run (lenses, brief, chat). */
 export type LLMProviderName = "openai" | "anthropic" | "gemini";
 
+/** Intake demo buttons on `/intake`; stored on the run for UI such as chat research starters. */
+export const DEMO_SCENARIO_IDS = ["slack-to-teams", "vp-sales-underperforming", "vercel-to-aws"] as const;
+export type DemoScenarioId = (typeof DEMO_SCENARIO_IDS)[number];
+
+export function parseDemoScenarioId(value: unknown): DemoScenarioId | undefined {
+  if (typeof value !== "string") return undefined;
+  return (DEMO_SCENARIO_IDS as readonly string[]).includes(value) ? (value as DemoScenarioId) : undefined;
+}
+
 // ============================================
 // 1) DecisionIntake (user → system)
 // ============================================
@@ -218,4 +227,6 @@ export interface DecisionRunResult {
   llm_provider?: LLMProviderName;
   /** Cross-provider synthesis (stored when generated, shared across sibling runs) */
   synthesis?: ProviderSynthesis;
+  /** Set when the user started from an intake demo scenario button */
+  demo_scenario_id?: DemoScenarioId;
 }

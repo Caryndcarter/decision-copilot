@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import type { DemoScenarioId } from "@/types/decision";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 
@@ -92,6 +93,8 @@ export default function IntakePage() {
   const [leaningDirection, setLeaningDirection] = useState("");
   const [knownsAssumptions, setKnownsAssumptions] = useState("");
   const [unknowns, setUnknowns] = useState("");
+  /** Set when user clicks a Demo scenario button; sent with intake so chat can show matching research starters. */
+  const [demoScenarioId, setDemoScenarioId] = useState<DemoScenarioId | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittingStep, setSubmittingStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +119,7 @@ export default function IntakePage() {
   function loadDemo(demoId: string) {
     const demo = DEMO_SCENARIOS.find((d) => d.id === demoId);
     if (!demo) return;
+    setDemoScenarioId(demo.id as DemoScenarioId);
     setSituation(demo.situation);
     setConstraints(demo.constraints);
     setPosture(demo.posture);
@@ -153,7 +157,12 @@ export default function IntakePage() {
       const res = await fetch("/api/decision/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "intake", intake, llm_provider: llmProvider }),
+        body: JSON.stringify({
+          type: "intake",
+          intake,
+          llm_provider: llmProvider,
+          ...(demoScenarioId ? { demo_scenario_id: demoScenarioId } : {}),
+        }),
       });
       const text = await res.text();
       let data: { error?: string; run_id?: string; runs?: { run_id: string }[]; primary_run_id?: string };
