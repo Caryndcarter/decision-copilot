@@ -715,10 +715,11 @@ export function ChatContent() {
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
+            Decision analysis{" "}
+            <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
           </h1>
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Run switcher (posture + provider) */}
+            {/* Analyses switcher — same control pattern as Research (label + badges + ▾) */}
             <div className="relative">
               <button
                 type="button"
@@ -726,37 +727,77 @@ export function ChatContent() {
                   setPostureDropdownOpen((o) => !o);
                   setResearchDropdownOpen(false);
                 }}
-                className={`inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 ${statusTextColor(result.status)}`}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
+                aria-label={`Analyses for this decision, ${runsForDropdown.length} total. Current: ${currentRunLabel}`}
               >
-                {currentRunLabel}
+                <span>Analyses</span>
+                <span className="rounded-full bg-sky-100 px-1.5 py-0 text-xs font-semibold tabular-nums text-sky-800">
+                  {runsForDropdown.length}
+                </span>
+                <span className="hidden sm:inline rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                  {postureLabel(result.intake.posture)}
+                </span>
+                <span className="hidden sm:inline rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                  {providerLabel(result.llm_provider)}
+                </span>
+                <span
+                  className={`hidden md:inline h-2 w-2 shrink-0 rounded-full ${
+                    result.status === "complete" || result.status === "pending_brief"
+                      ? "bg-emerald-500"
+                      : result.status === "awaiting_clarification" || result.status === "processing_clarification"
+                        ? "bg-amber-500"
+                        : "bg-slate-400"
+                  }`}
+                  title={result.status.replace(/_/g, " ")}
+                  aria-hidden
+                />
                 <span className="text-slate-400">▾</span>
               </button>
               {postureDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 min-w-[200px] rounded-md border border-slate-200 bg-white py-1 shadow-lg"
+                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
                     role="listbox"
                   >
+                    <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      This decision
+                    </li>
                     {runsForDropdown.map((r) => (
                       <li key={r.run_id}>
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`block px-3 py-2 text-sm ${
-                            r.run_id === result.run_id ? "bg-sky-50 font-medium" : "hover:bg-slate-50"
-                          } ${
-                            r.status === "complete" || r.status === "pending_brief"
-                              ? "text-emerald-700"
-                              : r.status === "awaiting_clarification" || r.status === "processing_clarification"
-                              ? "text-amber-600"
-                              : "text-slate-700"
+                          className={`block px-3 py-2.5 text-left hover:bg-slate-50 ${
+                            r.run_id === result.run_id ? "bg-sky-50" : ""
                           }`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
-                          {runLabel(r)}
-                          {r.run_id === result.run_id && " (current)"}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+                              {postureLabel(r.intake.posture)}
+                            </span>
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                              {providerLabel(r.llm_provider)}
+                            </span>
+                            {r.run_id === result.run_id ? (
+                              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
+                                Current
+                              </span>
+                            ) : null}
+                          </div>
+                          <p
+                            className={`mt-1 text-xs ${
+                              r.status === "complete" || r.status === "pending_brief"
+                                ? "text-emerald-700"
+                                : r.status === "awaiting_clarification" || r.status === "processing_clarification"
+                                  ? "text-amber-600"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {r.status.replace(/_/g, " ")}
+                          </p>
                         </Link>
                       </li>
                     ))}
@@ -876,7 +917,7 @@ export function ChatContent() {
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
-              View single-page result
+              Single-page result
             </Link>
             <Link
               href="/intake"

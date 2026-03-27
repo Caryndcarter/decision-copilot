@@ -115,7 +115,9 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
       onSaveRef.current(next);
     };
     editor.on("blur", onBlur);
-    return () => editor.off("blur", onBlur);
+    return () => {
+      editor.off("blur", onBlur);
+    };
   }, [editor, editable]);
 
   const handleSave = useCallback(() => {
@@ -133,8 +135,9 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
   // is inside this editor's DOM node.
   const wrapperRef = useRef<HTMLDivElement>(null);
 
+  // EditorContent mounts the ProseMirror view after `editor` exists; `editor.view` throws until then.
   useEffect(() => {
-    if (!editor || !editable) return;
+    if (!mounted || !editor || !editable) return;
     const editorDom = editor.view.dom as HTMLElement;
     const focus = (e: MouseEvent) => {
       if (!editorDom.contains(e.target as Node)) return;
@@ -145,15 +148,16 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
     };
     document.addEventListener("mousedown", focus, true);
     return () => document.removeEventListener("mousedown", focus, true);
-  }, [editor, editable]);
+  }, [mounted, editor, editable]);
 
   useEffect(() => {
+    if (!mounted || !editor) return;
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const stop = (e: KeyboardEvent) => e.stopPropagation();
     wrapper.addEventListener("keydown", stop, true);
     return () => wrapper.removeEventListener("keydown", stop, true);
-  }, []);
+  }, [mounted, editor]);
 
   if (!mounted || !editor) {
     return (

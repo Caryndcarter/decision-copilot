@@ -86,13 +86,15 @@ export const ClarificationAnswerEditor = forwardRef<
       onChange(contentToText(editor.getJSON()));
     };
     editor.on("blur", onBlur);
-    return () => editor.off("blur", onBlur);
+    return () => {
+      editor.off("blur", onBlur);
+    };
   }, [editor, onChange]);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!mounted || !editor) return;
     const editorDom = editor.view.dom as HTMLElement;
     const focus = (e: MouseEvent) => {
       if (!editorDom.contains(e.target as Node)) return;
@@ -103,15 +105,16 @@ export const ClarificationAnswerEditor = forwardRef<
     };
     document.addEventListener("mousedown", focus, true);
     return () => document.removeEventListener("mousedown", focus, true);
-  }, [editor]);
+  }, [mounted, editor]);
 
   useEffect(() => {
+    if (!mounted || !editor) return;
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const stop = (e: KeyboardEvent) => e.stopPropagation();
     wrapper.addEventListener("keydown", stop, true);
     return () => wrapper.removeEventListener("keydown", stop, true);
-  }, []);
+  }, [mounted, editor]);
 
   if (!mounted || !editor) {
     return (
