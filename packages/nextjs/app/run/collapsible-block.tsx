@@ -13,6 +13,8 @@ export function CollapsibleBlock({
   title,
   subtitle,
   defaultOpen = true,
+  open: openProp,
+  onOpenChange,
   badge,
   headerEnd,
   className = "",
@@ -23,6 +25,9 @@ export function CollapsibleBlock({
   title: string;
   subtitle?: ReactNode;
   defaultOpen?: boolean;
+  /** Controlled open state; when set, `defaultOpen` is only used for the initial unmount path */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   badge?: ReactNode;
   /** e.g. Regenerate — not nested inside the toggle button */
   headerEnd?: ReactNode;
@@ -30,7 +35,14 @@ export function CollapsibleBlock({
   bodyClassName?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : uncontrolledOpen;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    if (!controlled) setUncontrolledOpen(value);
+    onOpenChange?.(value);
+  };
 
   useLayoutEffect(() => {
     if (!open) return;

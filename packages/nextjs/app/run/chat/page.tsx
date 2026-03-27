@@ -409,6 +409,7 @@ export function ChatContent() {
   const [postureDropdownOpen, setPostureDropdownOpen] = useState(false);
   const [researchDropdownOpen, setResearchDropdownOpen] = useState(false);
   const [researchPanelFocusNavId, setResearchPanelFocusNavId] = useState<string | null>(null);
+  const [researchOutputOpen, setResearchOutputOpen] = useState(true);
 
   const handleResearchNavHandled = useCallback(() => {
     setResearchPanelFocusNavId(null);
@@ -545,6 +546,10 @@ export function ChatContent() {
     () => result?.research_completions ?? [],
     [result?.research_completions]
   );
+
+  useEffect(() => {
+    setResearchOutputOpen(true);
+  }, [result?.run_id]);
 
   if (missing) {
     return (
@@ -775,6 +780,7 @@ export function ChatContent() {
                               className="flex w-full flex-col items-start gap-0.5 px-3 py-2.5 text-left hover:bg-slate-50"
                               onClick={() => {
                                 setResearchDropdownOpen(false);
+                                setResearchOutputOpen(true);
                                 setResearchPanelFocusNavId(r.research_id);
                                 scrollToResearchOutputPanel();
                               }}
@@ -951,6 +957,26 @@ export function ChatContent() {
               }}
             />
 
+            <CollapsibleBlock
+              id="research-output-panel"
+              title="Research output"
+              subtitle={
+                researchCompletions.length === 0
+                  ? "Each research starter in chat adds a task below; headings and sections come from the model."
+                  : `${researchCompletions.length} task${researchCompletions.length === 1 ? "" : "s"} · headings and sections from the model`
+              }
+              className="mt-8 border-violet-200 bg-violet-50/40 shadow-sm"
+              open={researchOutputOpen}
+              onOpenChange={setResearchOutputOpen}
+              bodyClassName="space-y-3 px-4 py-4"
+            >
+              <ResearchOutputPanel
+                completions={researchCompletions}
+                focusNavId={researchPanelFocusNavId}
+                onFocusNavHandled={handleResearchNavHandled}
+              />
+            </CollapsibleBlock>
+
             {/* Inline cross-provider synthesis */}
             {synthesis && (
               <CollapsibleBlock
@@ -1040,12 +1066,6 @@ export function ChatContent() {
                 ) : null}
 
                 <div className={hasPendingQuestions || hasAnsweredSnapshot ? "border-t border-slate-200 pt-4" : ""}>
-                  <ResearchOutputPanel
-                    completions={researchCompletions}
-                    focusNavId={researchPanelFocusNavId}
-                    onFocusNavHandled={handleResearchNavHandled}
-                    className="mb-4"
-                  />
                   <ResultChat
                   runId={result.run_id}
                   hideHeader
