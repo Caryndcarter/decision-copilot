@@ -1466,11 +1466,19 @@ export function ChatContent() {
                   />
                 </CollapsibleBlock>
 
-                <div className="border-t border-slate-200 pt-6">
+                <CollapsibleBlock
+                  id="sidebar-chat"
+                  title="Chat"
+                  subtitle="Q&A on this run, or a research-style answer with structured sections; full research text appears in Research output on the left."
+                  defaultOpen
+                  className="border-slate-200 bg-white"
+                  bodyClassName="p-0"
+                >
                   <ResultChat
                     ref={chatRef}
                     runId={result.run_id}
                     hideHeader
+                    className="rounded-none border-0 shadow-none"
                     initialMessages={result.chat_messages}
                     clarificationContext={
                       lastClarificationQuestions?.length && lastClarificationAnswers && Object.keys(lastClarificationAnswers).length > 0
@@ -1497,7 +1505,7 @@ export function ChatContent() {
                     }}
                     onNavigateToResearch={navigateToResearchCompletion}
                   />
-                </div>
+                </CollapsibleBlock>
               </div>
             </div>
           </aside>
