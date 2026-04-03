@@ -472,6 +472,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     reversibility: false,
     people: false,
     brief: false,
+    variantAdditions: false,
   });
   const toggleSection = (key: string, val: boolean) =>
     setOpenSections((prev) => ({ ...prev, [key]: val }));
@@ -659,6 +660,10 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     !result.decision_brief.key_considerations?.length &&
     !result.decision_brief.next_steps?.length;
 
+  const variantCustomSections =
+    canEdit && briefDraft ? briefDraft.custom_sections ?? [] : result.decision_brief?.custom_sections ?? [];
+  const hasVariantSections = variantCustomSections.length > 0;
+
   /** Sticky banner above Context: brief title (or draft), else first-pass `decision_title`, else headline. */
   const stickyBriefBannerTitle = useMemo(() => {
     const fromBrief = (briefDraft?.title ?? result.decision_brief?.title)?.trim() ?? "";
@@ -801,6 +806,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
                 ...(peopleLens ? [{ key: "people", label: "People", href: "#rc-people" }] : []),
                 ...(result.decision_brief ? [{ key: "brief", label: "Brief", href: "#rc-brief" }] : []),
+                ...(hasVariantSections ? [{ key: "variantAdditions", label: "Variants", href: "#rc-variant-sections" }] : []),
                 ...(onJumpToResearch ? [{ key: "research", label: "Research", href: "#research-output-panel" }] : []),
                 ...(onJumpToSynthesis ? [{ key: "synthesis", label: "Comparison", href: "#synthesis-section" }] : []),
               ] as { key: string; label: string; href: string }[]).map(({ key, label, href }) => (
@@ -1154,7 +1160,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
       {result.decision_brief && (
         <CollapsibleBlock
           id="rc-brief"
-          title="Decision brief & recommendations"
+          title="Decision brief and recommendations"
           subtitle={
             result.decision_brief.generated_at
               ? `Generated ${formatBriefDate(result.decision_brief.generated_at)}`
@@ -1262,49 +1268,6 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   />
                   </div>
                 </div>
-                {/* Custom sections from variants — rendered markdown + collapsible source (TipTap is plain-text-only) */}
-                {briefDraft.custom_sections?.map((section, i) => (
-                  <div key={i} className="mt-4 border-t border-sky-200 pt-4">
-                    <ClarificationAnswerEditor
-                      editorKey={`brief.custom_section_heading_${i}`}
-                      value={section.heading}
-                      onChange={(v) => {
-                        const updatedSections = [...(briefDraft.custom_sections ?? [])];
-                        updatedSections[i] = { ...updatedSections[i], heading: v };
-                        setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
-                        saveBrief({ custom_sections: updatedSections });
-                      }}
-                      variant="inline"
-                      className="text-sm font-semibold uppercase tracking-wide text-slate-600"
-                    />
-                    <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2">
-                      {section.content?.trim() ? (
-                        <ResearchMarkdown source={section.content} />
-                      ) : (
-                        <p className="text-sm text-slate-400 italic">No section body yet.</p>
-                      )}
-                    </div>
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-xs font-medium text-sky-700 hover:text-sky-900">
-                        Edit markdown source
-                      </summary>
-                      <textarea
-                        value={section.content}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          const updatedSections = [...(briefDraft.custom_sections ?? [])];
-                          updatedSections[i] = { ...updatedSections[i], content: v };
-                          setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
-                          saveBrief({ custom_sections: updatedSections });
-                        }}
-                        spellCheck={false}
-                        rows={12}
-                        className="mt-2 w-full resize-y rounded-md border border-slate-200 bg-slate-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                        aria-label={`Variant section ${i + 1} markdown source`}
-                      />
-                    </details>
-                  </div>
-                ))}
                 {briefError && <p className="mt-2 text-sm text-red-600">{briefError}</p>}
               </>
             ) : (
@@ -1330,27 +1293,89 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 )}
-                {(result.decision_brief.custom_sections ?? briefDraft?.custom_sections)?.map((section, i) => (
-                  <div key={i} className="mt-4 border-t border-sky-200 pt-4">
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
-                      {section.heading?.trim() ? (
-                        <ResearchMarkdownInline source={section.heading} />
-                      ) : (
-                        "Additional section"
-                      )}
-                    </h3>
-                    <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2 text-slate-700">
-                      {section.content?.trim() ? (
-                        <ResearchMarkdown source={section.content} />
-                      ) : (
-                        <p className="text-sm text-slate-400 italic">No content.</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
               </>
             )}
           </div>
+        </CollapsibleBlock>
+      )}
+
+      {result.decision_brief && hasVariantSections && (
+        <CollapsibleBlock
+          id="rc-variant-sections"
+          title="Variant additions"
+          subtitle="Extra brief sections from suggested formats or saved variants"
+          className="mt-6 border-amber-200 bg-amber-50/40"
+          open={openSections.variantAdditions}
+          onOpenChange={(v) => toggleSection("variantAdditions", v)}
+          bodyClassName="space-y-4 px-3 pb-4 pt-1"
+        >
+          {canEdit && briefDraft ? (
+            <>
+              {briefDraft.custom_sections?.map((section, i) => (
+                <div key={i} className="rounded-lg border border-amber-200/80 bg-white/90 p-4 shadow-sm">
+                  <ClarificationAnswerEditor
+                    editorKey={`brief.custom_section_heading_${i}`}
+                    value={section.heading}
+                    onChange={(v) => {
+                      const updatedSections = [...(briefDraft.custom_sections ?? [])];
+                      updatedSections[i] = { ...updatedSections[i], heading: v };
+                      setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
+                      saveBrief({ custom_sections: updatedSections });
+                    }}
+                    variant="inline"
+                    className="text-sm font-semibold uppercase tracking-wide text-slate-600"
+                  />
+                  <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2">
+                    {section.content?.trim() ? (
+                      <ResearchMarkdown source={section.content} />
+                    ) : (
+                      <p className="text-sm text-slate-400 italic">No section body yet.</p>
+                    )}
+                  </div>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-xs font-medium text-sky-700 hover:text-sky-900">
+                      Edit markdown source
+                    </summary>
+                    <textarea
+                      value={section.content}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        const updatedSections = [...(briefDraft.custom_sections ?? [])];
+                        updatedSections[i] = { ...updatedSections[i], content: v };
+                        setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
+                        saveBrief({ custom_sections: updatedSections });
+                      }}
+                      spellCheck={false}
+                      rows={12}
+                      className="mt-2 w-full resize-y rounded-md border border-slate-200 bg-slate-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                      aria-label={`Variant section ${i + 1} markdown source`}
+                    />
+                  </details>
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              {result.decision_brief.custom_sections?.map((section, i) => (
+                <div key={i} className="rounded-lg border border-amber-200/80 bg-white/90 p-4 shadow-sm">
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
+                    {section.heading?.trim() ? (
+                      <ResearchMarkdownInline source={section.heading} />
+                    ) : (
+                      "Additional section"
+                    )}
+                  </h3>
+                  <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2 text-slate-700">
+                    {section.content?.trim() ? (
+                      <ResearchMarkdown source={section.content} />
+                    ) : (
+                      <p className="text-sm text-slate-400 italic">No content.</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
         </CollapsibleBlock>
       )}
     </div>

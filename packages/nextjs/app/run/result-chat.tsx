@@ -138,6 +138,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
   }));
 
   useEffect(() => {
+    setAcceptedSuggestions(new Set());
     const stored = getStoredChat(runId);
     if (stored?.length) {
       setMessages(stored);

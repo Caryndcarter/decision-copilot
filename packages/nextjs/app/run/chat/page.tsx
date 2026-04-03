@@ -515,6 +515,12 @@ export function ChatContent() {
 
   useEffect(() => {
     setDeclinedVariantSuggestions([]);
+    setVariantCreated(null);
+    setCreatedVariantFromBlock(false);
+    setActiveVariantId(null);
+    setRequestedSuggestion(null);
+    setRequestingSuggestion(false);
+    setCreatingVariant(false);
   }, [result?.run_id]);
 
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
