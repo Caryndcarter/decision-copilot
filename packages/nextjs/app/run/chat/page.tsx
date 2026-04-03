@@ -1125,7 +1125,7 @@ export function ChatContent() {
               <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                 <h2 className="text-base font-semibold text-slate-800">Discuss & clarify</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Clarification first (if any), then research starter demos, then chat with the model—including questions about the follow-ups themselves.
+                  If you have follow-up questions below, answer and submit them so this run can be recomputed with your details—the analysis on the left stays tied to your original intake until you do. If nothing is waiting for you, skip straight to chat. Use chat to question the analysis, go deeper on a topic, or ask about the follow-ups themselves.
                 </p>
               </div>
               <div className="p-4 space-y-6">

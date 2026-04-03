@@ -43,7 +43,7 @@ const SYNTHESIS_SCHEMA = {
     },
     consensus: {
       type: "array",
-      description: "Points that all (or nearly all) providers agree on. Include 2–6 items.",
+      description: "Points that ALL providers agree on (providers list must include every provider). Include 2–6 items.",
       items: {
         type: "object",
         properties: {
@@ -61,7 +61,7 @@ const SYNTHESIS_SCHEMA = {
     },
     majority_view: {
       type: "array",
-      description: "Points raised by more than half but not all providers. Include 0–4 items.",
+      description: "Points raised by more than half but NOT all providers — do not include here if all providers agree (use consensus instead). Include 0–4 items.",
       items: {
         type: "object",
         properties: {
@@ -221,6 +221,7 @@ interface RawSynthesisOutput {
 
 function parseSynthesisOutput(parsed: unknown, entries: RunEntry[]): ProviderSynthesis {
   const raw = (parsed && typeof parsed === "object" ? parsed : {}) as RawSynthesisOutput;
+  const totalProviders = entries.length;
 
   function toPoints(items: RawSynthesisOutput["consensus"]): SynthesisPoint[] {
     return (items ?? []).map((item) => ({
@@ -230,14 +231,28 @@ function parseSynthesisOutput(parsed: unknown, entries: RunEntry[]): ProviderSyn
     }));
   }
 
+  const rawConsensus = toPoints(raw.consensus);
+  const rawMajority = toPoints(raw.majority_view);
+
+  // Move any majority_view items where all providers are cited into consensus
+  const promotedToConsensus: SynthesisPoint[] = [];
+  const trueMajority: SynthesisPoint[] = [];
+  for (const point of rawMajority) {
+    if (point.providers.length >= totalProviders) {
+      promotedToConsensus.push(point);
+    } else {
+      trueMajority.push(point);
+    }
+  }
+
   return {
     generated_at: new Date().toISOString(),
     run_ids: entries.map((e) => e.run.run_id),
     providers: entries.map((e) => e.run.llm_provider ?? "openai"),
     has_drafts: entries.some((e) => e.isDraft),
     overall_summary: raw.overall_summary?.trim() ?? "",
-    consensus: toPoints(raw.consensus),
-    majority_view: toPoints(raw.majority_view),
+    consensus: [...rawConsensus, ...promotedToConsensus],
+    majority_view: trueMajority,
     minority_opinions: toPoints(raw.minority_opinions),
   };
 }

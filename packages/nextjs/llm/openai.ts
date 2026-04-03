@@ -53,7 +53,8 @@ export async function run(
     model,
     messages,
     max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
-    temperature: options.temperature ?? 0.7,
+    // Search-preview models don't support temperature
+    ...(!useWebSearch ? { temperature: options.temperature ?? 0.7 } : {}),
   };
 
   // Add JSON schema for structured output if provided
