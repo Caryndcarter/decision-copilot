@@ -33,8 +33,8 @@ function createError(code: string, message: string, retryable = false): LLMError
 }
 
 /**
- * Anthropic tool `input_schema` only allows array `minItems` of 0 or 1 (not 2+).
- * Lenses may use stricter minItems for OpenAI/Gemini; clone and relax for this API only.
+ * Anthropic tool `input_schema` restricts JSON Schema arrays: `minItems` may only be 0 or 1,
+ * and `maxItems` is not supported. Clone and adjust so other providers can keep stricter schemas.
  */
 function sanitizeAnthropicInputSchema(schema: Record<string, unknown>): Record<string, unknown> {
   const clone = JSON.parse(JSON.stringify(schema)) as Record<string, unknown>;
@@ -45,8 +45,11 @@ function sanitizeAnthropicInputSchema(schema: Record<string, unknown>): Record<s
       return;
     }
     const o = node as Record<string, unknown>;
-    if (o.type === "array" && typeof o.minItems === "number" && o.minItems > 1) {
-      o.minItems = 1;
+    if (o.type === "array") {
+      if (typeof o.minItems === "number" && o.minItems > 1) {
+        o.minItems = 1;
+      }
+      delete o.maxItems;
     }
     for (const v of Object.values(o)) walk(v);
   };
