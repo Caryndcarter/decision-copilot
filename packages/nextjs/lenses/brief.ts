@@ -81,6 +81,24 @@ const NEXT_STEPS_REPAIR_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+/** Second pass when the main brief omits or strips custom_sections (common with long structured outputs). */
+const CUSTOM_SECTION_REPAIR_SCHEMA = {
+  type: "object",
+  properties: {
+    heading: {
+      type: "string",
+      description: "Short section title matching the user's format request (e.g. Timeline, Cost breakdown)",
+    },
+    content: {
+      type: "string",
+      description:
+        "Substantive markdown for this decision only: multiple sentences or bullet lists grounded in the lenses; no placeholders or 'see above'",
+    },
+  },
+  required: ["heading", "content"],
+  additionalProperties: false,
+} as const;
+
 /** Shared formatting for brief synthesis and decision title generation. */
 export function formatLensOutputs(lensOutputs: LensOutput[]): string {
   const parts: string[] = [];
@@ -188,7 +206,11 @@ ${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
 ${lensBlock}
 ${clarBlock}
 
-Produce the decision brief (title, summary, recommendation, key_considerations, next_steps${formatInstruction ? ", custom_sections" : ""}). The next_steps array MUST contain at least 3 non-empty strings before you finish.`;
+Produce the decision brief (title, summary, recommendation, key_considerations, next_steps${formatInstruction ? ", custom_sections" : ""}). The next_steps array MUST contain at least 3 non-empty strings before you finish.${
+    formatInstruction
+      ? " The custom_sections array MUST contain exactly ONE object with non-empty heading and substantive content (not a placeholder)."
+      : ""
+  }`;
 
   return [
     { role: "system", content: systemPrompt },
@@ -204,7 +226,7 @@ interface RawBriefOutput {
   next_steps?: string[] | unknown[];
   keyConsiderations?: string[] | unknown[];
   nextSteps?: string[] | unknown[];
-  custom_sections?: Array<{ heading?: string; content?: string }>;
+  custom_sections?: Array<{ heading?: string; content?: string }> | { heading?: string; content?: string };
 }
 
 function normalizeStringArray(value: unknown): string[] {
@@ -227,9 +249,15 @@ function parseBriefOutput(parsed: unknown, generated_at: string): DecisionBrief 
   );
   const next_steps = normalizeStringArray(raw.next_steps ?? raw.nextSteps);
 
-  // Parse custom sections if present
-  const custom_sections = raw.custom_sections
-    ?.filter((s) => s.heading?.trim() && s.content?.trim())
+  // Parse custom sections if present (some models return one object instead of an array)
+  const rawSections = raw.custom_sections;
+  const sectionList: Array<{ heading?: string; content?: string }> = Array.isArray(rawSections)
+    ? rawSections
+    : rawSections && typeof rawSections === "object"
+      ? [rawSections as { heading?: string; content?: string }]
+      : [];
+  const custom_sections = sectionList
+    .filter((s) => s.heading?.trim() && s.content?.trim())
     .map((s) => ({
       heading: s.heading!.trim(),
       content: s.content!.trim(),
@@ -329,6 +357,58 @@ Return at least ${MIN_NEXT_STEPS} strong next_steps in the structured output.`,
   return steps.length > 0 ? steps : null;
 }
 
+async function runCustomSectionRepair(
+  intake: DecisionIntake,
+  lensOutputs: LensOutput[],
+  clarifications: Clarification[],
+  formatInstruction: string,
+  provider: LLMProvider
+): Promise<{ heading: string; content: string } | null> {
+  const lensBlock = formatLensOutputs(lensOutputs);
+  const clarBlock = formatClarifications(clarifications);
+  const messages: LLMMessage[] = [
+    {
+      role: "system",
+      content: `You add a single appendix section to a decision brief. The user asked for a specific format (timeline, cost view, comparison table, etc.). Respond with one heading and one content body. Content must cite specifics from the decision and lens analyses—risks, stakeholders, tradeoffs—not generic filler. Use markdown lists or short paragraphs; at least 120 words unless the request is trivial.`,
+    },
+    {
+      role: "user",
+      content: `## What to add
+${formatInstruction}
+
+## Situation
+${intake.situation}
+
+## Constraints
+${intake.constraints}
+
+## Posture
+${intake.posture}${intake.leaning_direction ? ` · Leaning toward: ${intake.leaning_direction}` : ""}
+${intake.knowns_assumptions ? `\n## Knowns/assumptions\n${intake.knowns_assumptions}` : ""}
+${intake.unknowns ? `\n## Unknowns\n${intake.unknowns}` : ""}
+
+## Lens analyses
+${lensBlock}
+${clarBlock}
+
+Return structured heading and content for this one section only.`,
+    },
+  ];
+
+  const response = await getClient(provider).run(messages, {
+    schema: CUSTOM_SECTION_REPAIR_SCHEMA as unknown as Record<string, unknown>,
+    temperature: 0.4,
+    maxTokens: 2800,
+  });
+
+  if (!response.parsed || typeof response.parsed !== "object") return null;
+  const raw = response.parsed as { heading?: unknown; content?: unknown };
+  const heading = typeof raw.heading === "string" ? raw.heading.trim() : "";
+  const content = typeof raw.content === "string" ? raw.content.trim() : "";
+  if (!heading || !content) return null;
+  return { heading, content };
+}
+
 export async function runBriefSynthesis(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
@@ -341,7 +421,7 @@ export async function runBriefSynthesis(
   const response = await getClient(provider).run(messages, {
     schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
     temperature: 0.5,
-    maxTokens: formatInstruction ? 2048 : 1024, // More tokens when custom sections requested
+    maxTokens: formatInstruction ? 4096 : 1024,
   });
 
   if (!response.parsed) {
@@ -363,6 +443,14 @@ export async function runBriefSynthesis(
 
   if (brief.next_steps.length < MIN_NEXT_STEPS) {
     brief = { ...brief, next_steps: padNextStepsToMinimum(brief.next_steps, intake) };
+  }
+
+  const fmt = formatInstruction?.trim();
+  if (fmt && !brief.custom_sections?.length) {
+    const section = await runCustomSectionRepair(intake, lensOutputs, clarifications, fmt, provider);
+    if (section) {
+      brief = { ...brief, custom_sections: [section] };
+    }
   }
 
   return brief;
