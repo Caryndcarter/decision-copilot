@@ -75,13 +75,20 @@ interface RerunProviderRequest {
   llm_provider: LLMProviderName;
 }
 
+interface DeleteVariantRequest {
+  type: "delete_variant";
+  run_id: string;
+  variant_id: string;
+}
+
 type RunRequest =
   | InitialRunRequest
   | ClarificationRequest
   | UpdateLensOutputsRequest
   | UpdateBriefRequest
   | RerunPostureRequest
-  | RerunProviderRequest;
+  | RerunProviderRequest
+  | DeleteVariantRequest;
 
 // ============================================
 // Validation
@@ -283,11 +290,13 @@ export async function POST(request: NextRequest) {
       return handleRerunPosture(body);
     } else if (body.type === "rerun_provider") {
       return handleRerunProvider(body);
+    } else if (body.type === "delete_variant") {
+      return handleDeleteVariant(body);
     } else {
       return NextResponse.json(
         {
           error:
-            "Invalid request type. Must be 'intake', 'clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', or 'rerun_provider'",
+            "Invalid request type. Must be 'intake', 'clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', or 'delete_variant'",
         },
         { status: 400 }
       );
@@ -538,6 +547,31 @@ async function handleUpdateBrief(req: UpdateBriefRequest): Promise<NextResponse>
     next_steps: req.decision_brief.next_steps ?? current.next_steps,
     custom_sections: req.decision_brief.custom_sections ?? current.custom_sections,
   };
+  await replaceRun(req.run_id.trim(), existingRun);
+
+  return NextResponse.json(existingRun);
+}
+
+async function handleDeleteVariant(req: DeleteVariantRequest): Promise<NextResponse> {
+  if (!req.run_id?.trim()) {
+    return NextResponse.json({ error: "run_id is required" }, { status: 400 });
+  }
+  if (!req.variant_id?.trim()) {
+    return NextResponse.json({ error: "variant_id is required" }, { status: 400 });
+  }
+
+  const existingRun = await getRun(req.run_id.trim());
+  if (!existingRun) {
+    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  }
+
+  const variants = existingRun.variants ?? [];
+  const next = variants.filter((v) => v.variant_id !== req.variant_id.trim());
+  if (next.length === variants.length) {
+    return NextResponse.json({ error: "Variant not found" }, { status: 404 });
+  }
+
+  existingRun.variants = next;
   await replaceRun(req.run_id.trim(), existingRun);
 
   return NextResponse.json(existingRun);

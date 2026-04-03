@@ -254,6 +254,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 When the user asks to add a section, view, or format change (e.g. timeline, cost breakdown, milestones, comparison table):
 1. First describe in 1–3 sentences what you would add and why it would help (e.g. "I'll add a timeline section that shows key milestones and target dates so you can see the sequence of steps." or "A cost breakdown by phase would clarify where the main spend falls."). The user should see this description before deciding to create the variant.
 2. Then on a new line include exactly: [SUGGEST_FORMAT: <one short phrase for the format instruction, e.g. "Timeline of key milestones" or "Cost breakdown by phase">]
+   The line MUST end with a closing square bracket ] right after the phrase—no trailing quotation mark, markdown, or text after the ]. Do not truncate the tag.
 Do not respond with only "Good suggestion" or only the format marker. For any other questions, do not include [SUGGEST_FORMAT].`
           : "";
       return `You are a helpful assistant for someone working through a decision. You have structured analysis of their decision below.
@@ -311,7 +312,7 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
     const client = getClient(run.llm_provider ?? "openai");
     const response = await client.run(chatMessages, {
       temperature: 0.5,
-      maxTokens: researchTurn ? (researchWebSearchEnabled ? 4096 : 2048) : 1024,
+      maxTokens: researchTurn ? (researchWebSearchEnabled ? 4096 : 2048) : 1536,
       enableWebSearch: researchWebSearchEnabled,
     });
 

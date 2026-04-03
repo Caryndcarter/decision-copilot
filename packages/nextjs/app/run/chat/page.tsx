@@ -11,9 +11,17 @@ import { ResultChat, type ResultChatHandle } from "../result-chat";
 import { ResearchStarterDemos } from "../research-starter-demos";
 import { ResearchOutputPanel, type ResearchOutputPanelHandle } from "../research-output-panel";
 import { researchCompletionNavLines } from "@/lib/research-structured-response";
-import { runHeadline, runPostureLabel, runProviderLabel, runShortChromeLabel } from "@/lib/run-display-name";
+import {
+  runHeadline,
+  runPostureLabel,
+  runProviderLabel,
+  runShortChromeLabel,
+  resolveSynthesisProviderRunId,
+} from "@/lib/run-display-name";
+import { scrollToAnalysisVersion } from "@/lib/run-analysis-scroll";
 import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
 import { ClarificationAnswerEditor } from "../tiptap-dynamic";
+import { AlertModal, ConfirmModal } from "../confirm-modal";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 const CLARIFICATION_SNAPSHOT_KEY = "decisionRunClarificationSnapshot";
@@ -368,18 +376,20 @@ function SynthesisSection({ title, subtitle, points, color, providerRunIds }: {
           <li key={i}>
             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
               <span className="text-sm font-medium text-slate-800">{point.area}</span>
-              {point.providers.map((p) => {
-                const runId = providerRunIds[p];
+              {point.providers.map((p, pi) => {
+                const { displayLabel, runId } = resolveSynthesisProviderRunId(p, providerRunIds);
                 return runId ? (
                   <Link
-                    key={p}
+                    key={`${i}-${pi}-${displayLabel}`}
                     href={`/run/chat?run_id=${runId}`}
                     className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge} hover:opacity-75 underline underline-offset-2`}
                   >
-                    {p}
+                    {displayLabel}
                   </Link>
                 ) : (
-                  <span key={p} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>{p}</span>
+                  <span key={`${i}-${pi}-${displayLabel}`} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>
+                    {displayLabel}
+                  </span>
                 );
               })}
             </div>
@@ -444,6 +454,8 @@ export function ChatContent() {
   const [declinedVariantSuggestions, setDeclinedVariantSuggestions] = useState<string[]>([]);
   /** True after we created a variant from the "Suggest a variant" block (so we show "Variant created" until Dismiss) */
   const [createdVariantFromBlock, setCreatedVariantFromBlock] = useState(false);
+  const [deleteVariantConfirm, setDeleteVariantConfirm] = useState<{ variantId: string; label: string } | null>(null);
+  const [deleteVariantError, setDeleteVariantError] = useState<string | null>(null);
   // Track current brief (including unsaved edits) for chat context
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
   const [synthesis, setSynthesis] = useState<ProviderSynthesis | null>(null);
@@ -765,6 +777,41 @@ export function ChatContent() {
       console.error("Failed to create variant:", err);
     } finally {
       setCreatingVariant(false);
+    }
+  }
+
+  async function executeDeleteVariant() {
+    const pending = deleteVariantConfirm;
+    if (!pending || !result?.run_id) return;
+    const { variantId, label: victimLabel } = pending;
+    try {
+      const res = await fetch("/api/decision/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "delete_variant", run_id: result.run_id, variant_id: variantId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteVariantConfirm(null);
+        setDeleteVariantError(data.error || "Failed to delete variant");
+        return;
+      }
+      const updated = data as DecisionRunResult;
+      setResult(updated);
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
+      }
+      if (activeVariantId === variantId) {
+        setActiveVariantId(null);
+      }
+      if (variantCreated === victimLabel) {
+        setVariantCreated(null);
+        setCreatedVariantFromBlock(false);
+      }
+      setDeleteVariantConfirm(null);
+    } catch {
+      setDeleteVariantConfirm(null);
+      setDeleteVariantError("Failed to delete variant");
     }
   }
 
@@ -1150,7 +1197,10 @@ export function ChatContent() {
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setActiveVariantId(null)}
+                onClick={() => {
+                  setActiveVariantId(null);
+                  scrollToAnalysisVersion(null);
+                }}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   activeVariantId === null
                     ? "bg-sky-600 text-white"
@@ -1160,18 +1210,44 @@ export function ChatContent() {
                 Base analysis
               </button>
               {result.variants.map((v) => (
-                <button
+                <div
                   key={v.variant_id}
-                  type="button"
-                  onClick={() => setActiveVariantId(v.variant_id)}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  className={`inline-flex items-stretch overflow-hidden rounded-md border shadow-sm ${
                     activeVariantId === v.variant_id
-                      ? "bg-sky-600 text-white"
-                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      ? "border-sky-600 ring-1 ring-sky-600"
+                      : "border-slate-300"
                   }`}
                 >
-                  {v.label}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveVariantId(v.variant_id);
+                      scrollToAnalysisVersion(
+                        v.variant_id,
+                        (v.decision_brief?.custom_sections?.length ?? 0) > 0
+                      );
+                    }}
+                    className={`px-3 py-1.5 text-sm font-medium ${
+                      activeVariantId === v.variant_id
+                        ? "bg-sky-600 text-white"
+                        : "bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                  <button
+                    type="button"
+                    title="Delete this variant"
+                    aria-label={`Delete variant ${v.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteVariantConfirm({ variantId: v.variant_id, label: v.label });
+                    }}
+                    className="border-l border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-500 hover:bg-red-50 hover:text-red-700"
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
             {activeVariant && (
@@ -1596,6 +1672,25 @@ export function ChatContent() {
           </aside>
         </div>
       </div>
+      <ConfirmModal
+        open={deleteVariantConfirm !== null}
+        title="Delete variant?"
+        body={
+          deleteVariantConfirm
+            ? `Delete “${deleteVariantConfirm.label}”? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setDeleteVariantConfirm(null)}
+        onConfirm={executeDeleteVariant}
+      />
+      <AlertModal
+        open={deleteVariantError !== null}
+        title="Couldn’t delete variant"
+        body={deleteVariantError ?? ""}
+        onClose={() => setDeleteVariantError(null)}
+      />
     </main>
   );
 }

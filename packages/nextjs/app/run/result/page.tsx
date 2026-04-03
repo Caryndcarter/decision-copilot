@@ -3,12 +3,14 @@
 import { useEffect, useState, Suspense, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { DecisionRunResult, Posture, RunVariant, DecisionBrief } from "@/types/decision";
+import type { DecisionRunResult, Posture, DecisionBrief } from "@/types/decision";
 import { ResultContent, type ResultContentHandle } from "../result-content";
 import { CollapsibleBlock } from "../collapsible-block";
 import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
 import { isMeaningfulResearchText, researchCompletionNavLines } from "@/lib/research-structured-response";
 import { runHeadline, runPostureLabel, runShortChromeLabel } from "@/lib/run-display-name";
+import { scrollToAnalysisVersion } from "@/lib/run-analysis-scroll";
+import { AlertModal, ConfirmModal } from "../confirm-modal";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 
@@ -33,6 +35,8 @@ function RunResultContent() {
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   const [researchOpen, setResearchOpen] = useState(true);
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
+  const [deleteVariantConfirm, setDeleteVariantConfirm] = useState<{ variantId: string; label: string } | null>(null);
+  const [deleteVariantError, setDeleteVariantError] = useState<string | null>(null);
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
   const resultContentRef = useRef<ResultContentHandle>(null);
 
@@ -132,6 +136,33 @@ function RunResultContent() {
       sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
     }
   };
+
+  async function executeDeleteVariant() {
+    const pending = deleteVariantConfirm;
+    if (!pending || !result?.run_id) return;
+    const { variantId } = pending;
+    try {
+      const res = await fetch("/api/decision/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "delete_variant", run_id: result.run_id, variant_id: variantId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteVariantConfirm(null);
+        setDeleteVariantError(data.error || "Failed to delete variant");
+        return;
+      }
+      handleUpdatedResult(data as DecisionRunResult);
+      if (activeVariantId === variantId) {
+        setActiveVariantId(null);
+      }
+      setDeleteVariantConfirm(null);
+    } catch {
+      setDeleteVariantConfirm(null);
+      setDeleteVariantError("Failed to delete variant");
+    }
+  }
 
   // Get the active variant data if viewing a variant
   const activeVariant = activeVariantId
@@ -377,7 +408,10 @@ function RunResultContent() {
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setActiveVariantId(null)}
+                onClick={() => {
+                  setActiveVariantId(null);
+                  scrollToAnalysisVersion(null);
+                }}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   activeVariantId === null
                     ? "bg-sky-600 text-white"
@@ -387,18 +421,44 @@ function RunResultContent() {
                 Base analysis
               </button>
               {result.variants.map((v) => (
-                <button
+                <div
                   key={v.variant_id}
-                  type="button"
-                  onClick={() => setActiveVariantId(v.variant_id)}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  className={`inline-flex items-stretch overflow-hidden rounded-md border shadow-sm ${
                     activeVariantId === v.variant_id
-                      ? "bg-sky-600 text-white"
-                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      ? "border-sky-600 ring-1 ring-sky-600"
+                      : "border-slate-300"
                   }`}
                 >
-                  {v.label}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveVariantId(v.variant_id);
+                      scrollToAnalysisVersion(
+                        v.variant_id,
+                        (v.decision_brief?.custom_sections?.length ?? 0) > 0
+                      );
+                    }}
+                    className={`px-3 py-1.5 text-sm font-medium ${
+                      activeVariantId === v.variant_id
+                        ? "bg-sky-600 text-white"
+                        : "bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                  <button
+                    type="button"
+                    title="Delete this variant"
+                    aria-label={`Delete variant ${v.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteVariantConfirm({ variantId: v.variant_id, label: v.label });
+                    }}
+                    className="border-l border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-500 hover:bg-red-50 hover:text-red-700"
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
             {activeVariant && (
@@ -522,6 +582,25 @@ function RunResultContent() {
           )}
         </div>
       </div>
+      <ConfirmModal
+        open={deleteVariantConfirm !== null}
+        title="Delete variant?"
+        body={
+          deleteVariantConfirm
+            ? `Delete “${deleteVariantConfirm.label}”? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setDeleteVariantConfirm(null)}
+        onConfirm={executeDeleteVariant}
+      />
+      <AlertModal
+        open={deleteVariantError !== null}
+        title="Couldn’t delete variant"
+        body={deleteVariantError ?? ""}
+        onClose={() => setDeleteVariantError(null)}
+      />
     </main>
   );
 }

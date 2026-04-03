@@ -35,9 +35,14 @@ function generateVariantLabel(formatInstruction: string): string {
   if (instruction.includes("contingenc")) return "With Contingency Plans";
   if (instruction.includes("comparison") || instruction.includes("matrix")) return "With Comparison Matrix";
 
-  // Fallback: truncate instruction
-  const truncated = formatInstruction.slice(0, 30);
-  return truncated.length < formatInstruction.length ? `${truncated}...` : truncated;
+  // Fallback: short tab label (full instruction stays on variant.format_instruction)
+  const t = formatInstruction.trim();
+  const maxLen = 72;
+  if (t.length <= maxLen) return t;
+  const cut = t.slice(0, maxLen - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const base = lastSpace > maxLen * 0.45 ? cut.slice(0, lastSpace) : cut;
+  return `${base}…`;
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {

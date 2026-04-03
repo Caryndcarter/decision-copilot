@@ -479,6 +479,23 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
   const expandAll = () => { setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, true]))); onExpandAll?.(); };
   const collapseAll = () => { setOpenSections((prev) => Object.fromEntries(Object.keys(prev).map((k) => [k, false]))); onCollapseAll?.(); };
 
+  const lastOpenedVariantIdRef = useRef<string | null>(null);
+  // When the user selects a different saved variant, open brief + variant-additions for scroll targets.
+  useEffect(() => {
+    if (!variantId) {
+      lastOpenedVariantIdRef.current = null;
+      return;
+    }
+    if (lastOpenedVariantIdRef.current === variantId) return;
+    lastOpenedVariantIdRef.current = variantId;
+    const hasCustom = (result.decision_brief?.custom_sections?.length ?? 0) > 0;
+    setOpenSections((prev) => ({
+      ...prev,
+      brief: true,
+      ...(hasCustom ? { variantAdditions: true } : {}),
+    }));
+  }, [variantId, result.decision_brief]);
+
   const [editError, setEditError] = useState<string | null>(null);
   const [briefSaving, setBriefSaving] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);
@@ -726,7 +743,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     <div className={className}>
       <div
         id="rc-decision-brief-title"
-        className="sticky top-[4.75rem] z-30 mb-4 border-b border-slate-200/90 bg-slate-50/95 py-2.5 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-slate-50/85 print:static print:top-auto print:z-auto print:border-slate-200 print:shadow-none sm:top-20"
+        className="scroll-mt-32 sticky top-[4.75rem] z-30 mb-4 border-b border-slate-200/90 bg-slate-50/95 py-2.5 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-slate-50/85 print:static print:top-auto print:z-auto print:border-slate-200 print:shadow-none sm:top-20"
       >
         <h2 className="text-lg font-semibold leading-snug text-slate-900 sm:text-xl">{stickyBriefBannerTitle}</h2>
       </div>
@@ -1173,7 +1190,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
               </span>
             ) : undefined
           }
-          className="mt-6 border-sky-200 bg-sky-50"
+          className="mt-6 scroll-mt-32 border-sky-200 bg-sky-50"
           open={openSections.brief}
           onOpenChange={(v) => toggleSection("brief", v)}
         >
@@ -1304,7 +1321,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           id="rc-variant-sections"
           title="Variant additions"
           subtitle="Extra brief sections from suggested formats or saved variants"
-          className="mt-6 border-amber-200 bg-amber-50/40"
+          className="mt-6 scroll-mt-32 border-amber-200 bg-amber-50/40"
           open={openSections.variantAdditions}
           onOpenChange={(v) => toggleSection("variantAdditions", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRun } from "@/lib/db/runs";
 import { getClient } from "@/llm";
+import { parseReflectionSuggestion } from "@/lib/suggest-format-tag";
 import type { DecisionRunResult } from "@/types/decision";
 
 /**
@@ -115,13 +116,13 @@ Rules:
 5. If the analysis is very simple or the decision is low-stakes, you may respond with [NO_SUGGESTION].
 6. When in doubt, prefer suggesting—users can ignore it. Only use [NO_SUGGESTION] when the base analysis really is enough.
 
-If you want to suggest an addition, respond with EXACTLY this format (no other text):
+If you want to suggest an addition, your reply MUST include this tag on its own line (no markdown bold/code around the brackets):
 [SUGGEST_FORMAT: <one short phrase or sentence: what you'd add and why>]
 
-If the current format is clearly sufficient, respond with EXACTLY:
+If the current format is clearly sufficient, reply MUST include:
 [NO_SUGGESTION]
 
-Do not include any other text.`;
+You may add one short sentence before the tag if needed, but the line with [SUGGEST_FORMAT:...] or [NO_SUGGESTION] must appear exactly as shown (square brackets, uppercase tag). The [SUGGEST_FORMAT:...] line must end with ] immediately after your phrase—no stray quote or text after the closing bracket.`;
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
@@ -154,22 +155,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     ];
 
     const client = getClient(run.llm_provider ?? "openai");
-    const response = await client.run(messages, { temperature: 0.3, maxTokens: 256 });
+    const response = await client.run(messages, { temperature: 0.3, maxTokens: 512 });
 
     const content = response.content.trim();
+    const suggestion = parseReflectionSuggestion(content);
 
-    // Parse the response
-    if (content.includes("[NO_SUGGESTION]")) {
-      return NextResponse.json({ suggestion: null });
+    if (suggestion) {
+      return NextResponse.json({ suggestion });
     }
 
-    const match = content.match(/\[SUGGEST_FORMAT:\s*([\s\S]+?)\]/);
-    if (match) {
-      return NextResponse.json({ suggestion: match[1].trim() });
-    }
-
-    // Fallback: if response doesn't match expected format, treat as no suggestion
-    console.warn("Reflect endpoint: unexpected response format", content);
+    console.warn("Reflect endpoint: could not parse suggestion", content.slice(0, 500));
     return NextResponse.json({ suggestion: null });
 
   } catch (error) {

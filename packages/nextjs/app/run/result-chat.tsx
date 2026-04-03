@@ -10,6 +10,7 @@ import {
 import type { LensQuestion, DecisionBrief, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 import { ResearchMarkdown } from "./research-markdown";
+import { parseFormatSuggestion } from "@/lib/suggest-format-tag";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -18,17 +19,8 @@ export interface ChatMessage {
   research_completion_id?: string;
 }
 
-const MAX_FORMAT_INSTRUCTION_LENGTH = 1000;
-
-function parseFormatSuggestion(content: string): { suggestion: string | null; textContent: string } {
-  const match = content.match(/\[SUGGEST_FORMAT:\s*([\s\S]+?)\]/);
-  if (match) {
-    const suggestion = match[1].trim();
-    const textContent = content.replace(/\[SUGGEST_FORMAT:\s*[\s\S]+?\]/, "").trim();
-    return { suggestion, textContent };
-  }
-  return { suggestion: null, textContent: content };
-}
+/** Cap for "Create variant from this suggestion" using the whole assistant message (not the tagged phrase). */
+const MAX_FORMAT_INSTRUCTION_LENGTH = 8000;
 
 function asFormatInstruction(content: string): string {
   const t = content.trim();

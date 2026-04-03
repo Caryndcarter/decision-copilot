@@ -1,4 +1,4 @@
-import type { DecisionBrief, DecisionRunResult, DemoScenarioId } from "@/types/decision";
+import type { DecisionBrief, DecisionRunResult, DemoScenarioId, LLMProviderName } from "@/types/decision";
 
 const POSTURE_LABELS: Record<string, string> = {
   explore: "Explore",
@@ -23,6 +23,59 @@ export function runProviderLabel(provider: string | undefined): string {
   if (provider === "anthropic") return "Anthropic";
   if (provider === "gemini") return "Google Gemini";
   return "OpenAI";
+}
+
+/**
+ * Map synthesis JSON provider strings (often free-form) to the same labels used in the UI
+ * and in `providerRunIds` keys (`runProviderLabel` output).
+ */
+export function normalizeSynthesisProviderLabel(raw: string): string | undefined {
+  const t = raw.trim();
+  if (!t) return undefined;
+  if (t === "OpenAI" || t === "Anthropic" || t === "Google Gemini") return t;
+
+  const s = t.toLowerCase().replace(/\s+/g, " ");
+  if (s === "openai" || s === "oai" || s.startsWith("gpt-") || s.includes("chatgpt")) return "OpenAI";
+  if (s === "anthropic" || s === "claude" || s.includes("claude")) return "Anthropic";
+  if (s === "gemini" || s.includes("gemini") || s === "google" || s.startsWith("google ")) return "Google Gemini";
+
+  return undefined;
+}
+
+/**
+ * Resolve a provider string from synthesis output to a chat link target.
+ * Handles slug (`gemini`), display drift (`Google`), and exact UI labels.
+ */
+export function resolveSynthesisProviderRunId(
+  raw: string,
+  providerRunIds: Record<string, string>
+): { displayLabel: string; runId?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { displayLabel: raw };
+
+  const directHit = providerRunIds[trimmed];
+  if (directHit) return { displayLabel: trimmed, runId: directHit };
+
+  const canon = normalizeSynthesisProviderLabel(trimmed);
+  if (canon) {
+    const id = providerRunIds[canon];
+    if (id) return { displayLabel: canon, runId: id };
+  }
+
+  const sl = trimmed.toLowerCase();
+  if (sl === "openai" || sl === "anthropic" || sl === "gemini") {
+    const label = runProviderLabel(sl as LLMProviderName);
+    const id = providerRunIds[label];
+    return { displayLabel: label, runId: id };
+  }
+
+  for (const [label, id] of Object.entries(providerRunIds)) {
+    if (label.toLowerCase() === trimmed.toLowerCase()) {
+      return { displayLabel: label, runId: id };
+    }
+  }
+
+  return { displayLabel: canon ?? trimmed, runId: undefined };
 }
 
 function truncateWords(s: string, maxLen: number): string {

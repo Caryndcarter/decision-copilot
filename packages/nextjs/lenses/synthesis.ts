@@ -24,6 +24,7 @@ import type {
   SynthesisPoint,
   LLMProviderName,
 } from "@/types/decision";
+import { normalizeSynthesisProviderLabel, runProviderLabel } from "@/lib/run-display-name";
 
 /** Internal representation of a run prepared for synthesis */
 interface RunEntry {
@@ -52,7 +53,8 @@ const SYNTHESIS_SCHEMA = {
           providers: {
             type: "array",
             items: { type: "string" },
-            description: "Provider names that raised this point",
+            description:
+              "Provider display names that raised this point — use EXACTLY the same spelling as the ## headers in the prompt (e.g. OpenAI, Anthropic, Google Gemini). For minority_opinions use exactly one provider per item.",
           },
         },
         required: ["area", "description", "providers"],
@@ -67,7 +69,11 @@ const SYNTHESIS_SCHEMA = {
         properties: {
           area: { type: "string" },
           description: { type: "string" },
-          providers: { type: "array", items: { type: "string" } },
+          providers: {
+            type: "array",
+            items: { type: "string" },
+            description: "Exact provider labels as in section headers (OpenAI, Anthropic, Google Gemini).",
+          },
         },
         required: ["area", "description", "providers"],
         additionalProperties: false,
@@ -82,7 +88,12 @@ const SYNTHESIS_SCHEMA = {
         properties: {
           area: { type: "string" },
           description: { type: "string" },
-          providers: { type: "array", items: { type: "string" } },
+          providers: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Exactly one string: which single model raised this minority view — same label as its ## header (OpenAI, Anthropic, or Google Gemini).",
+          },
         },
         required: ["area", "description", "providers"],
         additionalProperties: false,
@@ -93,14 +104,8 @@ const SYNTHESIS_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-function providerLabel(provider: LLMProviderName | undefined): string {
-  if (provider === "anthropic") return "Anthropic";
-  if (provider === "gemini") return "Google Gemini";
-  return "OpenAI";
-}
-
 function formatRunForPrompt(entry: RunEntry): string {
-  const label = providerLabel(entry.run.llm_provider);
+  const label = runProviderLabel(entry.run.llm_provider);
   const draftNote = entry.isDraft ? " *(pre-clarification draft — clarification questions not yet answered)*" : "";
   const lines: string[] = [`## ${label}${draftNote}`];
 
@@ -139,7 +144,7 @@ function formatRunForPrompt(entry: RunEntry): string {
 
 function buildSynthesisPrompt(entries: RunEntry[]): LLMMessage[] {
   const first = entries[0].run;
-  const providerNames = entries.map((e) => providerLabel(e.run.llm_provider)).join(", ");
+  const providerNames = entries.map((e) => runProviderLabel(e.run.llm_provider)).join(", ");
   const hasDrafts = entries.some((e) => e.isDraft);
 
   const draftWarning = hasDrafts
@@ -204,6 +209,13 @@ ${entries.map(formatRunForPrompt).join("\n\n---\n\n")}${researchSection}
 
 ---
 
+## JSON output rules for provider attribution
+In **every** consensus, majority_view, and minority_opinions item, the \`providers\` array must contain **only** these exact strings (verbatim spelling and capitalization), matching the ## headers above:
+${entries.map((e) => `- ${runProviderLabel(e.run.llm_provider)}`).join("\n")}
+- For **minority_opinions**, each item must include **exactly one** string: the model that alone raised that point. Do not omit \`providers\` or use aliases like "Google", "Claude", or "GPT" — use the labels listed above.
+
+---
+
 Compare these ${entries.length} analyses. Identify consensus, majority views, and minority opinions across the models.${researchCompletions.length > 0 ? " Incorporate relevant research findings where they add signal." : ""}`;
 
   return [
@@ -223,11 +235,31 @@ function parseSynthesisOutput(parsed: unknown, entries: RunEntry[]): ProviderSyn
   const raw = (parsed && typeof parsed === "object" ? parsed : {}) as RawSynthesisOutput;
   const totalProviders = entries.length;
 
+  const allowedLabels = new Set(entries.map((e) => runProviderLabel(e.run.llm_provider)));
+
+  function canonicalProviderLabels(rawProviders: string[] | undefined): LLMProviderName[] {
+    const out: string[] = [];
+    for (const p of rawProviders ?? []) {
+      const trimmed = String(p).trim();
+      let label = normalizeSynthesisProviderLabel(trimmed);
+      if (!label && allowedLabels.has(trimmed)) label = trimmed;
+      if (!label) {
+        const sl = trimmed.toLowerCase();
+        if (sl === "openai" || sl === "anthropic" || sl === "gemini") {
+          const L = runProviderLabel(sl as LLMProviderName);
+          if (allowedLabels.has(L)) label = L;
+        }
+      }
+      if (label && allowedLabels.has(label) && !out.includes(label)) out.push(label);
+    }
+    return out as LLMProviderName[];
+  }
+
   function toPoints(items: RawSynthesisOutput["consensus"]): SynthesisPoint[] {
     return (items ?? []).map((item) => ({
       area: item.area?.trim() ?? "",
       description: item.description?.trim() ?? "",
-      providers: (item.providers ?? []) as LLMProviderName[],
+      providers: canonicalProviderLabels(item.providers),
     }));
   }
 
