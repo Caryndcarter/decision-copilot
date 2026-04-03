@@ -32,6 +32,28 @@ function createError(code: string, message: string, retryable = false): LLMError
   return { code, message, provider: "anthropic", retryable };
 }
 
+/**
+ * Anthropic tool `input_schema` only allows array `minItems` of 0 or 1 (not 2+).
+ * Lenses may use stricter minItems for OpenAI/Gemini; clone and relax for this API only.
+ */
+function sanitizeAnthropicInputSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const clone = JSON.parse(JSON.stringify(schema)) as Record<string, unknown>;
+  const walk = (node: unknown): void => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const x of node) walk(x);
+      return;
+    }
+    const o = node as Record<string, unknown>;
+    if (o.type === "array" && typeof o.minItems === "number" && o.minItems > 1) {
+      o.minItems = 1;
+    }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(clone);
+  return clone;
+}
+
 function safeJsonParse(str: string): unknown {
   try {
     return JSON.parse(str);
@@ -179,7 +201,7 @@ export async function run(
       {
         name: "structured_response",
         description: "Return a structured response matching the schema",
-        input_schema: options.schema,
+        input_schema: sanitizeAnthropicInputSchema(options.schema as Record<string, unknown>),
         strict: true,
       },
     ];
