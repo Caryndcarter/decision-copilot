@@ -20,6 +20,7 @@ import type {
   LensOutput,
   DecisionBrief,
   ProviderSynthesis,
+  ResearchCompletion,
   SynthesisPoint,
   LLMProviderName,
 } from "@/types/decision";
@@ -152,7 +153,44 @@ Your job is to identify:
 - **Majority view**: what most but not all models say — worth noting
 - **Minority opinions**: what only one model raised — potentially the most valuable, as it may catch something the others missed
 
+If research findings are provided, incorporate them into your synthesis — reference them when they support, challenge, or add nuance to what the models found. Do not ignore research findings.
+
 Be specific. Reference the actual content of each analysis. Do not pad with generalities.`;
+
+  // Collect deduplicated research completions from all runs
+  const researchById = new Map<string, ResearchCompletion>();
+  for (const entry of entries) {
+    for (const rc of entry.run.research_completions ?? []) {
+      if (!researchById.has(rc.research_id)) {
+        researchById.set(rc.research_id, rc);
+      }
+    }
+  }
+  const researchCompletions = [...researchById.values()];
+
+  const researchSection =
+    researchCompletions.length > 0
+      ? `\n\n---\n\n## Research findings (user-initiated)\nThe following research was run as part of this decision. Use these findings to enrich your synthesis.\n\n${researchCompletions
+          .map((rc) => {
+            const lines: string[] = [`### ${rc.label}`];
+            if (rc.summary) lines.push(`**Key finding:** ${rc.summary}`);
+            if (rc.main_answer) {
+              const excerpt =
+                rc.main_answer.length > 800
+                  ? rc.main_answer.slice(0, 800).replace(/\s+\S*$/, "") + "…"
+                  : rc.main_answer;
+              lines.push(excerpt);
+            } else if (rc.sections?.length) {
+              for (const s of rc.sections.slice(0, 3)) {
+                lines.push(
+                  `**${s.heading}:** ${s.body.length > 400 ? s.body.slice(0, 400).replace(/\s+\S*$/, "") + "…" : s.body}`
+                );
+              }
+            }
+            return lines.join("\n\n");
+          })
+          .join("\n\n---\n\n")}`
+      : "";
 
   const userContent = `## Decision being analysed
 
@@ -162,11 +200,11 @@ Be specific. Reference the actual content of each analysis. Do not pad with gene
 
 ---
 
-${entries.map(formatRunForPrompt).join("\n\n---\n\n")}
+${entries.map(formatRunForPrompt).join("\n\n---\n\n")}${researchSection}
 
 ---
 
-Compare these ${entries.length} analyses. Identify consensus, majority views, and minority opinions across the models.`;
+Compare these ${entries.length} analyses. Identify consensus, majority views, and minority opinions across the models.${researchCompletions.length > 0 ? " Incorporate relevant research findings where they add signal." : ""}`;
 
   return [
     { role: "system", content: systemPrompt },
