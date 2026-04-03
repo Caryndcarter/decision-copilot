@@ -63,6 +63,23 @@ function buildReflectionContext(run: DecisionRunResult): string {
     }
   }
 
+  const variants = run.variants?.filter((v) => v.label?.trim() || v.format_instruction?.trim()) ?? [];
+  if (variants.length > 0) {
+    parts.push("\n## Analysis variants already created");
+    parts.push(
+      "The user already has these format variants (do NOT suggest duplicating or trivially rephrasing the same addition):",
+    );
+    for (let i = 0; i < variants.length; i++) {
+      const v = variants[i];
+      parts.push(`\n### Variant ${i + 1}: ${v.label.trim() || "Untitled"}`);
+      parts.push(`Format request used: ${v.format_instruction.trim()}`);
+      const extras = v.decision_brief?.custom_sections?.filter((s) => s.heading?.trim()) ?? [];
+      if (extras.length > 0) {
+        parts.push(`Extra brief sections present: ${extras.map((s) => s.heading.trim()).join("; ")}`);
+      }
+    }
+  }
+
   return parts.join("\n");
 }
 
@@ -80,8 +97,9 @@ Consider adding ONE of these when it fits this specific decision:
 Rules:
 1. Suggest exactly ONE addition that would genuinely help THIS decision (not generic filler).
 2. Be specific: say what you'd add and in one sentence why it helps (e.g. "Timeline with phases so they can track progress" or "Cost breakdown to compare migration vs. staying").
-3. If the analysis is very simple or the decision is low-stakes, you may respond with [NO_SUGGESTION].
-4. When in doubt, prefer suggesting—users can ignore it. Only use [NO_SUGGESTION] when the base analysis really is enough.
+3. If the context lists "Analysis variants already created", your suggestion MUST be a different kind of addition—not the same as any existing variant (e.g. do not suggest another timeline if a timeline variant already exists). Prefer something new or use [NO_SUGGESTION] if everything useful is already covered.
+4. If the analysis is very simple or the decision is low-stakes, you may respond with [NO_SUGGESTION].
+5. When in doubt, prefer suggesting—users can ignore it. Only use [NO_SUGGESTION] when the base analysis really is enough.
 
 If you want to suggest an addition, respond with EXACTLY this format (no other text):
 [SUGGEST_FORMAT: <one short phrase or sentence: what you'd add and why>]
