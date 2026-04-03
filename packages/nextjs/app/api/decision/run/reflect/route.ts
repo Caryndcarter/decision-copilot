@@ -83,6 +83,19 @@ function buildReflectionContext(run: DecisionRunResult): string {
   return parts.join("\n");
 }
 
+function normalizeAvoidSuggestions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const x of raw) {
+    if (typeof x !== "string") continue;
+    const t = x.replace(/\s+/g, " ").trim();
+    if (t.length < 2) continue;
+    out.push(t.slice(0, 500));
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
 const REFLECTION_SYSTEM_PROMPT = `You are reviewing a completed decision analysis. Your task is to suggest ONE additional section or format that would make this analysis more useful for the decision-maker.
 
 Consider adding ONE of these when it fits this specific decision:
@@ -97,9 +110,10 @@ Consider adding ONE of these when it fits this specific decision:
 Rules:
 1. Suggest exactly ONE addition that would genuinely help THIS decision (not generic filler).
 2. Be specific: say what you'd add and in one sentence why it helps (e.g. "Timeline with phases so they can track progress" or "Cost breakdown to compare migration vs. staying").
-3. If the context lists "Analysis variants already created", your suggestion MUST be a different kind of addition—not the same as any existing variant (e.g. do not suggest another timeline if a timeline variant already exists). Prefer something new or use [NO_SUGGESTION] if everything useful is already covered.
-4. If the analysis is very simple or the decision is low-stakes, you may respond with [NO_SUGGESTION].
-5. When in doubt, prefer suggesting—users can ignore it. Only use [NO_SUGGESTION] when the base analysis really is enough.
+3. If the context lists "Suggestions the user already passed on", do NOT repeat those ideas or trivially reword them—propose something clearly different in substance or angle.
+4. If the context lists "Analysis variants already created", your suggestion MUST be a different kind of addition—not the same as any existing variant (e.g. do not suggest another timeline if a timeline variant already exists). Prefer something new or use [NO_SUGGESTION] if everything useful is already covered.
+5. If the analysis is very simple or the decision is low-stakes, you may respond with [NO_SUGGESTION].
+6. When in doubt, prefer suggesting—users can ignore it. Only use [NO_SUGGESTION] when the base analysis really is enough.
 
 If you want to suggest an addition, respond with EXACTLY this format (no other text):
 [SUGGEST_FORMAT: <one short phrase or sentence: what you'd add and why>]
@@ -112,7 +126,7 @@ Do not include any other text.`;
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json();
-    const { run_id } = body as { run_id?: string };
+    const { run_id, avoid_suggestions } = body as { run_id?: string; avoid_suggestions?: unknown };
 
     if (!run_id?.trim()) {
       return NextResponse.json({ error: "run_id is required" }, { status: 400 });
@@ -128,7 +142,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ suggestion: null, reason: "Run not complete" });
     }
 
-    const context = buildReflectionContext(run);
+    let context = buildReflectionContext(run);
+    const skipped = normalizeAvoidSuggestions(avoid_suggestions);
+    if (skipped.length > 0) {
+      context += `\n\n## Suggestions the user already passed on\nThe user asked for a different idea and did not want these (do not repeat or lightly rephrase):\n${skipped.map((s) => `- ${s}`).join("\n")}`;
+    }
+
     const messages = [
       { role: "system" as const, content: REFLECTION_SYSTEM_PROMPT },
       { role: "user" as const, content: `Here is the completed analysis:\n\n${context}\n\nShould this analysis have a different format or additional sections?` },

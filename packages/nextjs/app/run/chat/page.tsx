@@ -440,6 +440,8 @@ export function ChatContent() {
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
   const [requestedSuggestion, setRequestedSuggestion] = useState<string | null>(null);
   const [requestingSuggestion, setRequestingSuggestion] = useState(false);
+  /** Suggestions the user dismissed ("No thanks") or skipped via "Try another" — sent to reflect so the model picks a different angle */
+  const [declinedVariantSuggestions, setDeclinedVariantSuggestions] = useState<string[]>([]);
   /** True after we created a variant from the "Suggest a variant" block (so we show "Variant created" until Dismiss) */
   const [createdVariantFromBlock, setCreatedVariantFromBlock] = useState(false);
   // Track current brief (including unsaved edits) for chat context
@@ -509,6 +511,10 @@ export function ChatContent() {
   // Load cached synthesis from current run if available; clear if run has none (e.g. switched posture)
   useEffect(() => {
     setSynthesis(result?.synthesis ?? null);
+  }, [result?.run_id]);
+
+  useEffect(() => {
+    setDeclinedVariantSuggestions([]);
   }, [result?.run_id]);
 
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
@@ -766,15 +772,19 @@ export function ChatContent() {
       result.status !== "processing_initial" &&
       result.status !== "processing_clarification");
 
-  async function requestSuggestion() {
+  async function requestVariantReflection(avoidList: string[]) {
     if (!result?.run_id || !runIsFinished) return;
     setRequestingSuggestion(true);
     setRequestedSuggestion(null);
+    const capped = avoidList.slice(-15);
     try {
       const res = await fetch("/api/decision/run/reflect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_id: result.run_id }),
+        body: JSON.stringify({
+          run_id: result.run_id,
+          avoid_suggestions: capped.length > 0 ? capped : undefined,
+        }),
       });
       const data = await res.json();
       if (data.suggestion) setRequestedSuggestion(data.suggestion);
@@ -784,6 +794,29 @@ export function ChatContent() {
     } finally {
       setRequestingSuggestion(false);
     }
+  }
+
+  async function requestSuggestion() {
+    await requestVariantReflection(declinedVariantSuggestions);
+  }
+
+  async function tryAnotherVariantSuggestion() {
+    const last = requestedSuggestion?.trim();
+    const nextAvoid = last
+      ? [...declinedVariantSuggestions, last].slice(-15)
+      : declinedVariantSuggestions.slice(-15);
+    setDeclinedVariantSuggestions(nextAvoid);
+    setCreatedVariantFromBlock(false);
+    await requestVariantReflection(nextAvoid);
+  }
+
+  function declineVariantSuggestion() {
+    const last = requestedSuggestion?.trim();
+    if (last) {
+      setDeclinedVariantSuggestions((prev) => [...prev, last].slice(-15));
+    }
+    setRequestedSuggestion(null);
+    setCreatedVariantFromBlock(false);
   }
 
   return (
@@ -1380,18 +1413,39 @@ export function ChatContent() {
                         <span>Thinking…</span>
                       </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={requestSuggestion}
-                        className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
-                      >
-                        Suggest a variant
-                      </button>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => void requestSuggestion()}
+                          className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                        >
+                          Suggest a variant
+                        </button>
+                        {declinedVariantSuggestions.length > 0 &&
+                          requestedSuggestion === null &&
+                          !requestingSuggestion && (
+                            <p className="text-xs text-slate-500">
+                              You&apos;ve passed on {declinedVariantSuggestions.length} idea
+                              {declinedVariantSuggestions.length === 1 ? "" : "s"}. The next suggestion will try something
+                              different.
+                            </p>
+                          )}
+                      </div>
                     )}
                     {requestedSuggestion !== null && requestedSuggestion !== undefined && (
                       <div className="border-t border-slate-200 pt-3">
                         {requestedSuggestion === "" ? (
-                          <p className="text-sm text-slate-600">The AI didn&apos;t suggest an addition for this analysis.</p>
+                          <div className="space-y-2">
+                            <p className="text-sm text-slate-600">The AI didn&apos;t suggest an addition for this analysis.</p>
+                            <button
+                              type="button"
+                              onClick={() => void requestVariantReflection(declinedVariantSuggestions)}
+                              disabled={requestingSuggestion}
+                              className="rounded-md border border-sky-300 bg-white px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50"
+                            >
+                              Try again
+                            </button>
+                          </div>
                         ) : (
                           <>
                             <p className="text-sm font-medium text-slate-700">Suggested addition:</p>
@@ -1415,6 +1469,17 @@ export function ChatContent() {
                                   >
                                     Dismiss
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRequestedSuggestion(null);
+                                      setCreatedVariantFromBlock(false);
+                                      void requestSuggestion();
+                                    }}
+                                    className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+                                  >
+                                    Suggest another variant
+                                  </button>
                                 </>
                               ) : (
                                 <>
@@ -1427,10 +1492,15 @@ export function ChatContent() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setRequestedSuggestion(null);
-                                      setCreatedVariantFromBlock(false);
-                                    }}
+                                    onClick={() => void tryAnotherVariantSuggestion()}
+                                    disabled={requestingSuggestion}
+                                    className="rounded-md border border-sky-400 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+                                  >
+                                    Try another idea
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={declineVariantSuggestion}
                                     className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                   >
                                     No thanks
