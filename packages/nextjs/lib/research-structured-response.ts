@@ -201,16 +201,9 @@ export function researchCompletionSummaryLine(c: ResearchCompletion): string | u
   return undefined;
 }
 
-function researchNavMeaningfulnessScore(text: string): number {
-  const t = text.replace(INVISIBLE_CHARS, "").trim();
-  if (!t) return 0;
-  const words = t.split(/\s+/).filter((w) => w.replace(/[^a-zA-Z0-9]/g, "").length >= 2).length;
-  return words * 15 + Math.min(t.length, 220);
-}
-
 /**
- * For dropdowns and section headers: pick the richer of the topic heading vs the summary line,
- * and return the other as optional secondary context when they differ.
+ * For dropdowns and Research output headers: short summary is always the title line when present;
+ * the topic label / model title is the subtitle below. If there is no summary, fall back to the heading only.
  */
 export function researchCompletionNavLines(c: ResearchCompletion): {
   primary: string;
@@ -219,20 +212,14 @@ export function researchCompletionNavLines(c: ResearchCompletion): {
   const heading = researchCompletionDisplayTitle(c).trim();
   const summary = researchCompletionSummaryLine(c)?.trim();
 
-  if (!summary) return { primary: heading };
-  if (!heading) return { primary: summary };
-
-  const sh = researchNavMeaningfulnessScore(heading);
-  const ss = researchNavMeaningfulnessScore(summary);
-
-  if (ss > sh) {
+  if (summary) {
+    const norm = (s: string) => s.replace(/\s+/g, " ").toLowerCase();
+    const same = heading.length > 0 && norm(summary) === norm(heading);
     return {
       primary: summary,
-      secondary: summary !== heading ? heading : undefined,
+      secondary: !same ? heading : undefined,
     };
   }
-  return {
-    primary: heading,
-    secondary: summary !== heading ? summary : undefined,
-  };
+
+  return { primary: heading || "Research" };
 }
