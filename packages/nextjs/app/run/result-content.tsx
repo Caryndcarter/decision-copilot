@@ -25,7 +25,7 @@ import {
   type ClarificationAnswerEditorHandle,
 } from "./tiptap-dynamic";
 import { CollapsibleBlock } from "./collapsible-block";
-import { ResearchMarkdown } from "./research-markdown";
+import { ResearchMarkdown, ResearchMarkdownInline } from "./research-markdown";
 import { runHeadline } from "@/lib/run-display-name";
 
 function formatBriefDate(iso: string): string {
@@ -1262,7 +1262,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   />
                   </div>
                 </div>
-                {/* Custom sections from variants - editable */}
+                {/* Custom sections from variants — rendered markdown + collapsible source (TipTap is plain-text-only) */}
                 {briefDraft.custom_sections?.map((section, i) => (
                   <div key={i} className="mt-4 border-t border-sky-200 pt-4">
                     <ClarificationAnswerEditor
@@ -1272,25 +1272,37 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                         const updatedSections = [...(briefDraft.custom_sections ?? [])];
                         updatedSections[i] = { ...updatedSections[i], heading: v };
                         setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
-                        // Pass updated sections directly to avoid state race condition
                         saveBrief({ custom_sections: updatedSections });
                       }}
                       variant="inline"
                       className="text-sm font-semibold uppercase tracking-wide text-slate-600"
                     />
-                    <ClarificationAnswerEditor
-                      editorKey={`brief.custom_section_content_${i}`}
-                      value={section.content}
-                      onChange={(v) => {
-                        const updatedSections = [...(briefDraft.custom_sections ?? [])];
-                        updatedSections[i] = { ...updatedSections[i], content: v };
-                        setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
-                        // Pass updated sections directly to avoid state race condition
-                        saveBrief({ custom_sections: updatedSections });
-                      }}
-                      variant="inline"
-                      className="mt-2 text-slate-700"
-                    />
+                    <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2">
+                      {section.content?.trim() ? (
+                        <ResearchMarkdown source={section.content} />
+                      ) : (
+                        <p className="text-sm text-slate-400 italic">No section body yet.</p>
+                      )}
+                    </div>
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs font-medium text-sky-700 hover:text-sky-900">
+                        Edit markdown source
+                      </summary>
+                      <textarea
+                        value={section.content}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          const updatedSections = [...(briefDraft.custom_sections ?? [])];
+                          updatedSections[i] = { ...updatedSections[i], content: v };
+                          setBriefDraft((b) => (b ? { ...b, custom_sections: updatedSections } : null));
+                          saveBrief({ custom_sections: updatedSections });
+                        }}
+                        spellCheck={false}
+                        rows={12}
+                        className="mt-2 w-full resize-y rounded-md border border-slate-200 bg-slate-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                        aria-label={`Variant section ${i + 1} markdown source`}
+                      />
+                    </details>
                   </div>
                 ))}
                 {briefError && <p className="mt-2 text-sm text-red-600">{briefError}</p>}
@@ -1320,9 +1332,19 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 )}
                 {(result.decision_brief.custom_sections ?? briefDraft?.custom_sections)?.map((section, i) => (
                   <div key={i} className="mt-4 border-t border-sky-200 pt-4">
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{section.heading}</h3>
-                    <div className="mt-2 min-w-0 text-slate-700">
-                      <ResearchMarkdown source={section.content} />
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
+                      {section.heading?.trim() ? (
+                        <ResearchMarkdownInline source={section.heading} />
+                      ) : (
+                        "Additional section"
+                      )}
+                    </h3>
+                    <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2 text-slate-700">
+                      {section.content?.trim() ? (
+                        <ResearchMarkdown source={section.content} />
+                      ) : (
+                        <p className="text-sm text-slate-400 italic">No content.</p>
+                      )}
                     </div>
                   </div>
                 ))}
