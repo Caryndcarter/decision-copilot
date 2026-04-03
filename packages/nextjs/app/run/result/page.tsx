@@ -650,12 +650,16 @@ function RunResultContent() {
 
         {runIsFinished && (
           <>
-            <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50/80 p-3">
-              <p className="text-sm text-sky-800">
-                Ask the AI to suggest an additional view (e.g. timeline, cost breakdown) for this analysis.
-              </p>
+            <CollapsibleBlock
+              id="result-suggest-variant"
+              title="Suggest a variant"
+              subtitle="Ask the AI for an extra brief section—timeline, cost breakdown, comparison matrix, and similar. Use the variant switcher in the header to view variants once created."
+              defaultOpen
+              className="mb-4 border-sky-200 bg-white"
+              bodyClassName="space-y-3 px-3 py-4"
+            >
               {requestingSuggestion ? (
-                <div className="mt-2 flex items-center gap-2 rounded-md border border-sky-300 bg-sky-100/80 px-3 py-2.5 text-sm text-sky-800">
+                <div className="flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50/80 px-3 py-2.5 text-sm text-sky-800">
                   <span
                     className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent"
                     aria-hidden
@@ -666,13 +670,13 @@ function RunResultContent() {
                 <button
                   type="button"
                   onClick={requestSuggestion}
-                  className="mt-2 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                  className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
                 >
                   Suggest a variant
                 </button>
               )}
               {requestedSuggestion !== null && requestedSuggestion !== undefined && (
-                <div className="mt-3 border-t border-sky-200 pt-3">
+                <div className="border-t border-slate-200 pt-3">
                   {requestedSuggestion === "" ? (
                     <p className="text-sm text-slate-600">The AI didn&apos;t suggest an addition for this analysis.</p>
                   ) : (
@@ -703,7 +707,7 @@ function RunResultContent() {
                   )}
                 </div>
               )}
-            </div>
+            </CollapsibleBlock>
             <ResultChat
               runId={result.run_id}
               initialMessages={initialChatMessage ? [initialChatMessage] : undefined}
