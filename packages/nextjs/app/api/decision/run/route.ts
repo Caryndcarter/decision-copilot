@@ -17,6 +17,7 @@ import { runRiskLens } from "@/lenses/risk";
 import { runReversibilityLens } from "@/lenses/reversibility";
 import { runPeopleLens } from "@/lenses/people";
 import { runBriefSynthesis } from "@/lenses/brief";
+import { runDecisionTitle } from "@/lenses/decision-title";
 import { getRun, getRunsByDecisionId, insertRun, replaceRun } from "@/lib/db/runs";
 
 // ============================================
@@ -56,6 +57,11 @@ interface RerunPostureRequest {
   run_id: string;
   posture: Posture;
   leaning_direction?: string;
+  /**
+   * Omit: use the source run's provider. "all": run OpenAI, Anthropic, and Gemini in parallel (same as intake).
+   * Or set to a specific provider for a single new run.
+   */
+  llm_provider?: LLMProviderName | "all";
 }
 
 interface RerunProviderRequest {
@@ -160,6 +166,63 @@ function isStubBrief(brief: DecisionBrief): boolean {
   );
 }
 
+async function runDecisionTitleSafe(
+  intake: DecisionIntake,
+  lens_outputs: LensOutput[],
+  provider: LLMProviderName
+): Promise<string | undefined> {
+  try {
+    const title = await runDecisionTitle(intake, lens_outputs, provider);
+    return title.trim() || undefined;
+  } catch (err) {
+    console.warn("[decision] runDecisionTitle failed:", err instanceof Error ? err.message : err);
+    return undefined;
+  }
+}
+
+/**
+ * After lenses: always generate `decision_title`; synthesize the full brief only when not awaiting clarification.
+ * When a brief exists, its `title` is set from `decision_title` so UI does not show recommendation-style headings.
+ */
+async function finishLensesPhase(
+  intake: DecisionIntake,
+  lens_outputs: LensOutput[],
+  clarifications: Clarification[],
+  provider: LLMProviderName
+): Promise<{
+  clarification_questions: LensQuestion[];
+  clarification_needed: boolean;
+  decision_title: string | undefined;
+  decision_brief: DecisionBrief | undefined;
+}> {
+  const clarification_questions = extractClarificationQuestions(lens_outputs);
+  const clarification_needed = clarification_questions.length > 0;
+
+  const titlePromise = runDecisionTitleSafe(intake, lens_outputs, provider);
+
+  if (clarification_needed) {
+    const decision_title = await titlePromise;
+    return { clarification_questions, clarification_needed, decision_title, decision_brief: undefined };
+  }
+
+  const [decision_title, decision_brief] = await Promise.all([
+    titlePromise,
+    synthesizeBrief(intake, lens_outputs, clarifications, provider),
+  ]);
+
+  const mergedBrief =
+    decision_brief && decision_title?.trim()
+      ? { ...decision_brief, title: decision_title.trim() }
+      : decision_brief;
+
+  return {
+    clarification_questions,
+    clarification_needed: false,
+    decision_title: decision_title?.trim() || undefined,
+    decision_brief: mergedBrief,
+  };
+}
+
 // ============================================
 // Route Handlers
 // ============================================
@@ -236,25 +299,20 @@ async function buildSingleRun(
   const run_id = randomUUID();
 
   const lens_outputs = await runLenses(intake, [], provider);
-  const clarification_questions = extractClarificationQuestions(lens_outputs);
-  const clarification_needed = clarification_questions.length > 0;
+  const phase = await finishLensesPhase(intake, lens_outputs, [], provider);
 
-  let status: DecisionRunStatus;
-  let decision_brief: DecisionBrief | undefined;
-
-  if (clarification_needed) {
-    status = "awaiting_clarification";
-  } else {
-    decision_brief = await synthesizeBrief(intake, lens_outputs, [], provider);
-    status = isStubBrief(decision_brief) ? "pending_brief" : "complete";
-  }
+  const status: DecisionRunStatus = phase.clarification_needed
+    ? "awaiting_clarification"
+    : isStubBrief(phase.decision_brief!)
+      ? "pending_brief"
+      : "complete";
 
   const clarification_question_sections =
-    clarification_questions.length > 0
+    phase.clarification_questions.length > 0
       ? [
           {
             postureLabel: `${postureLabel(intake.posture)} posture`,
-            keys: clarification_questions.map((q) => `${q.lens}-${q.question_id}`),
+            keys: phase.clarification_questions.map((q) => `${q.lens}-${q.question_id}`),
           },
         ]
       : undefined;
@@ -264,15 +322,16 @@ async function buildSingleRun(
     run_id,
     status,
     intake,
-    clarification_questions,
+    clarification_questions: phase.clarification_questions,
     clarification_question_sections,
-    clarification_needed,
+    clarification_needed: phase.clarification_needed,
     clarifications: [],
     lens_outputs,
-    decision_brief,
+    decision_brief: phase.decision_brief,
     lens_outputs_first_draft: lens_outputs,
-    decision_brief_first_draft: decision_brief,
+    decision_brief_first_draft: phase.decision_brief,
     llm_provider: provider,
+    ...(phase.decision_title ? { decision_title: phase.decision_title } : {}),
     ...(options?.demo_scenario_id ? { demo_scenario_id: options.demo_scenario_id } : {}),
   };
 
@@ -353,9 +412,13 @@ async function handleClarification(req: ClarificationRequest): Promise<NextRespo
     provider
   );
 
+  const stableTitle = existingRun.decision_title?.trim();
+  const briefWithStableTitle =
+    stableTitle && decision_brief ? { ...decision_brief, title: stableTitle } : decision_brief;
+
   existingRun.lens_outputs = lens_outputs;
-  existingRun.decision_brief = decision_brief;
-  existingRun.status = isStubBrief(decision_brief) ? "pending_brief" : "complete";
+  existingRun.decision_brief = briefWithStableTitle;
+  existingRun.status = isStubBrief(briefWithStableTitle) ? "pending_brief" : "complete";
   existingRun.clarification_needed = false;
   // Keep clarification_questions and clarification_question_sections so chat and rerun posture can use them
   existingRun.clarification_questions = existingRun.clarification_questions ?? [];
@@ -419,42 +482,18 @@ async function handleUpdateBrief(req: UpdateBriefRequest): Promise<NextResponse>
   return NextResponse.json(existingRun);
 }
 
-async function handleRerunPosture(req: RerunPostureRequest): Promise<NextResponse> {
-  if (!req.run_id?.trim()) {
-    return NextResponse.json({ error: "run_id is required" }, { status: 400 });
-  }
-  if (!isValidPosture(req.posture)) {
-    return NextResponse.json(
-      { error: "posture must be one of: explore, pressure_test, surface_risks, generate_alternatives" },
-      { status: 400 }
-    );
-  }
-  if (req.posture === "pressure_test" && !req.leaning_direction?.trim()) {
-    return NextResponse.json({ error: "leaning_direction is required when posture is pressure_test" }, { status: 400 });
-  }
-
-  const sourceRun = await getRun(req.run_id.trim());
-  if (!sourceRun) {
-    return NextResponse.json({ error: "Run not found" }, { status: 404 });
-  }
-
+/** One new run: new posture (intake), same decision, merged clarification UX from source run. */
+async function buildRerunPostureRun(
+  sourceRun: DecisionRunResult,
+  newIntake: DecisionIntake,
+  provider: LLMProviderName,
+): Promise<DecisionRunResult> {
   const newRunId = randomUUID();
   const decision_id = sourceRun.decision_id;
 
-  const newIntake: DecisionIntake = {
-    ...sourceRun.intake,
-    posture: req.posture,
-    ...(req.posture === "pressure_test" && { leaning_direction: req.leaning_direction!.trim() }),
-    ...(req.posture !== "pressure_test" && { leaning_direction: undefined }),
-  } as DecisionIntake;
-
-  const provider = sourceRun.llm_provider ?? "openai";
-
-  // Run as a fresh analysis for this posture so we get first-draft lens output and any new clarification questions
   const lens_outputs = await runLenses(newIntake, [], provider);
   const new_questions = extractClarificationQuestions(lens_outputs);
   const old_questions = sourceRun.clarification_questions ?? [];
-  // Combine: new questions first (at top), then old questions; build sections by posture for UI labels
   const seenKey = (q: LensQuestion) => `${q.lens}-${q.question_id}`;
   const oldKeys = new Set(old_questions.map(seenKey));
   const additionalNew = new_questions.filter((q) => !oldKeys.has(seenKey(q)));
@@ -485,7 +524,6 @@ async function handleRerunPosture(req: RerunPostureRequest): Promise<NextRespons
   }
   const clarification_needed = clarification_questions.length > 0;
 
-  // Prefill clarifications with old answers so the form can show them (user can edit and submit with any new answers)
   const lastSourceClarification = sourceRun.clarifications?.[sourceRun.clarifications.length - 1];
   const clarifications: Clarification[] =
     lastSourceClarification?.answers?.length && old_questions.length > 0
@@ -499,13 +537,23 @@ async function handleRerunPosture(req: RerunPostureRequest): Promise<NextRespons
         ]
       : [];
 
+  const titlePromise = runDecisionTitleSafe(newIntake, lens_outputs, provider);
+
   let status: DecisionRunStatus;
   let decision_brief: DecisionBrief | undefined;
+  let decision_title: string | undefined;
 
   if (clarification_needed) {
     status = "awaiting_clarification";
+    decision_title = await titlePromise;
   } else {
-    decision_brief = await synthesizeBrief(newIntake, lens_outputs, clarifications, provider);
+    const [t, brief] = await Promise.all([
+      titlePromise,
+      synthesizeBrief(newIntake, lens_outputs, clarifications, provider),
+    ]);
+    decision_title = t?.trim() || undefined;
+    decision_brief =
+      decision_title && brief ? { ...brief, title: decision_title } : brief;
     status = isStubBrief(decision_brief) ? "pending_brief" : "complete";
   }
 
@@ -524,10 +572,54 @@ async function handleRerunPosture(req: RerunPostureRequest): Promise<NextRespons
     lens_outputs_first_draft: lens_outputs,
     decision_brief_first_draft: decision_brief,
     llm_provider: provider,
+    ...(decision_title ? { decision_title } : {}),
     ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
   };
 
   await insertRun(result);
+  return result;
+}
+
+async function handleRerunPosture(req: RerunPostureRequest): Promise<NextResponse> {
+  if (!req.run_id?.trim()) {
+    return NextResponse.json({ error: "run_id is required" }, { status: 400 });
+  }
+  if (!isValidPosture(req.posture)) {
+    return NextResponse.json(
+      { error: "posture must be one of: explore, pressure_test, surface_risks, generate_alternatives" },
+      { status: 400 }
+    );
+  }
+  if (req.posture === "pressure_test" && !req.leaning_direction?.trim()) {
+    return NextResponse.json({ error: "leaning_direction is required when posture is pressure_test" }, { status: 400 });
+  }
+
+  const sourceRun = await getRun(req.run_id.trim());
+  if (!sourceRun) {
+    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  }
+
+  const newIntake: DecisionIntake = {
+    ...sourceRun.intake,
+    posture: req.posture,
+    ...(req.posture === "pressure_test" && { leaning_direction: req.leaning_direction!.trim() }),
+    ...(req.posture !== "pressure_test" && { leaning_direction: undefined }),
+  } as DecisionIntake;
+
+  if (req.llm_provider === "all") {
+    const providers: LLMProviderName[] = ["openai", "anthropic", "gemini"];
+    const runs = await Promise.all(providers.map((p) => buildRerunPostureRun(sourceRun, newIntake, p)));
+    return NextResponse.json({ runs, primary_run_id: runs[0].run_id });
+  }
+
+  const validSingle: LLMProviderName[] = ["openai", "anthropic", "gemini"];
+  const requested = req.llm_provider;
+  const provider: LLMProviderName =
+    requested && validSingle.includes(requested as LLMProviderName)
+      ? (requested as LLMProviderName)
+      : (sourceRun.llm_provider ?? "openai");
+
+  const result = await buildRerunPostureRun(sourceRun, newIntake, provider);
   return NextResponse.json(result);
 }
 
@@ -561,28 +653,23 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
 
   // Same intake and posture, but no prior clarifications: let the new AI do a fresh first pass and ask its own questions
   const lens_outputs = await runLenses(sourceRun.intake, [], provider);
-  const clarification_questions = extractClarificationQuestions(lens_outputs);
-  const clarification_needed = clarification_questions.length > 0;
+  const phase = await finishLensesPhase(sourceRun.intake, lens_outputs, [], provider);
 
   const clarification_question_sections =
-    clarification_questions.length > 0
+    phase.clarification_questions.length > 0
       ? [
           {
             postureLabel: `${postureLabel(sourceRun.intake.posture)} posture`,
-            keys: clarification_questions.map((q) => `${q.lens}-${q.question_id}`),
+            keys: phase.clarification_questions.map((q) => `${q.lens}-${q.question_id}`),
           },
         ]
       : undefined;
 
-  let status: DecisionRunStatus;
-  let decision_brief: DecisionBrief | undefined;
-
-  if (clarification_needed) {
-    status = "awaiting_clarification";
-  } else {
-    decision_brief = await synthesizeBrief(sourceRun.intake, lens_outputs, [], provider);
-    status = isStubBrief(decision_brief) ? "pending_brief" : "complete";
-  }
+  const status: DecisionRunStatus = phase.clarification_needed
+    ? "awaiting_clarification"
+    : isStubBrief(phase.decision_brief!)
+      ? "pending_brief"
+      : "complete";
 
   // New provider = fresh analysis; do not copy chat or research from the other model's run.
   const result: DecisionRunResult = {
@@ -590,15 +677,16 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
     run_id: newRunId,
     status,
     intake: sourceRun.intake,
-    clarification_questions,
+    clarification_questions: phase.clarification_questions,
     clarification_question_sections,
-    clarification_needed,
+    clarification_needed: phase.clarification_needed,
     clarifications: [],
     lens_outputs,
-    decision_brief,
+    decision_brief: phase.decision_brief,
     lens_outputs_first_draft: lens_outputs,
-    decision_brief_first_draft: decision_brief,
+    decision_brief_first_draft: phase.decision_brief,
     llm_provider: provider,
+    ...(phase.decision_title ? { decision_title: phase.decision_title } : {}),
     ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
   };
 

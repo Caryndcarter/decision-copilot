@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useState, forwardRef } from "react";
-import { deriveSummaryFromText, isMeaningfulResearchText } from "@/lib/research-structured-response";
+import { isMeaningfulResearchText, researchCompletionNavLines } from "@/lib/research-structured-response";
 import type { ResearchCompletion } from "@/types/decision";
 import { CollapsibleBlock } from "./collapsible-block";
 import { ResearchMarkdown, ResearchMarkdownInline } from "./research-markdown";
@@ -75,15 +75,18 @@ function ResearchOutputPanel({
             <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-sky-600">Collapse all</button>
           </div>
           {completions.map((c) => {
-            const displaySummary = c.summary ?? (c.main_answer ? deriveSummaryFromText(c.main_answer) : undefined);
-            const title = displaySummary ?? (c.group_title ? `${c.group_title} · ${c.label}` : c.label);
+            const { primary, secondary } = researchCompletionNavLines(c);
             const dateStr = new Date(c.completed_at).toLocaleString(undefined, {
               dateStyle: "medium",
               timeStyle: "short",
             });
-            const subtitle = displaySummary
-              ? <><span className="text-slate-400 mr-1">{c.group_title ? `${c.group_title} · ` : ""}{c.label}</span>· {dateStr}</>
-              : dateStr;
+            const subtitle = secondary ? (
+              <>
+                <span className="mr-1 text-slate-500">{secondary}</span>· {dateStr}
+              </>
+            ) : (
+              dateStr
+            );
             const sectionsWithBody = (c.sections ?? []).filter((s) => isMeaningfulResearchText(s.body));
             const hasMain = Boolean(c.main_answer && isMeaningfulResearchText(c.main_answer));
             const hasExtras = sectionsWithBody.length > 0;
@@ -92,7 +95,7 @@ function ResearchOutputPanel({
               <CollapsibleBlock
                 key={c.research_id}
                 id={`research-completion-${c.research_id}`}
-                title={title}
+                title={primary}
                 subtitle={subtitle}
                 open={openMap[c.research_id] ?? false}
                 onOpenChange={(v) => setOpenMap((prev) => ({ ...prev, [c.research_id]: v }))}

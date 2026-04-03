@@ -21,7 +21,7 @@ const BRIEF_OUTPUT_SCHEMA = {
     title: {
       type: "string",
       description:
-        "Short, contextual title for the brief (e.g. 'Recommendation: Proceed with DB switch after staging')",
+        "Short topic-style title: what decision is being made (e.g. 'Evaluating a mid-year reorg'). Not a recommendation sentence; match the separate decision-title step if one was provided.",
     },
     summary: {
       type: "string",
@@ -68,7 +68,8 @@ const NEXT_STEPS_REPAIR_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-function formatLensOutputs(lensOutputs: LensOutput[]): string {
+/** Shared formatting for brief synthesis and decision title generation. */
+export function formatLensOutputs(lensOutputs: LensOutput[]): string {
   const parts: string[] = [];
   for (const out of lensOutputs) {
     if (out.lens === "risk") {
@@ -139,7 +140,7 @@ export function buildBriefPrompt(
   const systemPrompt = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
 
 Output (all fields required; do not leave any array empty):
-- title: A short, contextual title (e.g. "Recommendation: Proceed with DB switch after staging" or "Exploring database migration options"). Not generic like "Decision brief".
+- title: A short **topic** title — what decision or exploration this is (e.g. "Database migration timing and vendor choice"). Do **not** phrase as a recommendation ("Recommendation:", "You should…", "Proceed with…"). Not generic like "Decision brief".
 - summary: 2-4 sentences that synthesize the situation and the key findings for a busy reader.
 - recommendation: One clear sentence on what the decision-maker should do next.
 - key_considerations: 3-7 short items to keep in mind.

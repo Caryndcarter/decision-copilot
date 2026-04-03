@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import type {
   DecisionRunResult,
   LensOutput,
@@ -16,6 +16,7 @@ import {
   type ClarificationAnswerEditorHandle,
 } from "./tiptap-dynamic";
 import { CollapsibleBlock } from "./collapsible-block";
+import { runHeadline } from "@/lib/run-display-name";
 
 function formatBriefDate(iso: string): string {
   try {
@@ -621,6 +622,20 @@ export function ResultContent({
     !result.decision_brief.key_considerations?.length &&
     !result.decision_brief.next_steps?.length;
 
+  /** Sticky banner above Context: brief title (or draft), else first-pass `decision_title`, else headline. */
+  const stickyBriefBannerTitle = useMemo(() => {
+    const fromBrief = (briefDraft?.title ?? result.decision_brief?.title)?.trim() ?? "";
+    const fromStored = result.decision_title?.trim() ?? "";
+    let raw = fromBrief;
+    if (!raw || (raw === "Decision brief" && isStubBrief)) {
+      raw = fromStored;
+    }
+    if (!raw || (raw === "Decision brief" && isStubBrief)) {
+      return runHeadline(result);
+    }
+    return raw;
+  }, [briefDraft?.title, result, isStubBrief]);
+
   function persistBrief() {
     if (!briefDraft || !result.decision_brief) return;
     const title = titleRef.current?.getValue() ?? briefDraft.title;
@@ -643,6 +658,12 @@ export function ResultContent({
 
   return (
     <div className={className}>
+      <div
+        id="rc-decision-brief-title"
+        className="sticky top-[4.75rem] z-30 mb-4 border-b border-slate-200/90 bg-slate-50/95 py-2.5 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-slate-50/85 print:static print:top-auto print:z-auto print:border-slate-200 print:shadow-none sm:top-20"
+      >
+        <h2 className="text-lg font-semibold leading-snug text-slate-900 sm:text-xl">{stickyBriefBannerTitle}</h2>
+      </div>
       {/* Context — always expanded; includes “updated after clarification” when applicable */}
       <CollapsibleBlock
         id="rc-context"

@@ -244,11 +244,13 @@ The user sent a **research-style** request (starter, explicit Research mode, or 
 **Part 2 — After the main answer:** On its own line, output exactly:
 RESEARCH_SECTIONS_JSON
 Then one raw JSON object (no markdown code fence) with this exact shape:
-{"summary":"one sentence capturing the key finding or bottom line (max 20 words)","sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
+{"title":"3-5 word label for this research (e.g. 'Vercel vs AWS cost')","summary":"one sentence capturing the key finding or bottom line (max 20 words)","sections":[{"heading":"short title","body":"markdown or plain text"}, ...]}
+
+The "title" field is required: write a 3–5 word label that names the research topic clearly, like a document title. Examples: "Vercel vs AWS cost", "Slack to Teams migration risks", "VP sales replacement options". Do not restate the full question.
 
 The "summary" field is required: write a single sentence (max 20 words) that captures the most important takeaway or bottom line from your answer — something substantive, not a restatement of the question. Example: "Vercel costs 3-5x more than Fargate at scale; the gap widens past ~10M requests/month."
 
-Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of suggested search queries or resource types, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"summary":"…","sections":[]}
+Use Part 2 **only** for *extra* scannable material that is **not** already covered in the main answer—for example: a tight bullet list of suggested search queries or resource types, a small comparison table, a checklist, a timeline, or short definitions. **Do not** summarize, restate, or paraphrase the main answer in these sections. If nothing qualifies, output exactly: {"title":"…","summary":"…","sections":[]}
 
 Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JSON inside Part 1.`;
 
@@ -275,7 +277,7 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
         ? insertWebSearchSourcesBeforeTrailer(response.content, ws)
         : response.content;
 
-    const { displayContent, supplementarySections, jsonTrailerOk, summary } = splitResearchStructuredResponse(rawForSplit);
+    const { displayContent, supplementarySections, jsonTrailerOk, title: researchTitle, summary } = splitResearchStructuredResponse(rawForSplit);
     const fullAnswerText = displayContent.trim() || rawForSplit.trim();
 
     let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
@@ -297,6 +299,7 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
         ...(effectiveStarter.group_title?.trim()
           ? { group_title: effectiveStarter.group_title.trim() }
           : {}),
+        ...(researchTitle ? { title: researchTitle } : {}),
         ...(summary ?? (mainProse ? deriveSummaryFromText(mainProse) : undefined)
           ? { summary: summary ?? deriveSummaryFromText(mainProse) }
           : {}),

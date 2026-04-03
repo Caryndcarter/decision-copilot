@@ -1,4 +1,4 @@
-import type { ResearchSection } from "@/types/decision";
+import type { ResearchCompletion, ResearchSection } from "@/types/decision";
 
 const DELIM = "\nRESEARCH_SECTIONS_JSON\n";
 
@@ -77,6 +77,8 @@ export function splitResearchStructuredResponse(raw: string): {
   supplementarySections: ResearchSection[] | null;
   /** True when delimiter present and JSON parsed with a valid `sections` array */
   jsonTrailerOk: boolean;
+  /** 3–5 word model-generated title for this research topic, if present */
+  title?: string;
   /** One-sentence model-generated summary of the key finding, if present */
   summary?: string;
 } {
@@ -90,7 +92,7 @@ export function splitResearchStructuredResponse(raw: string): {
   jsonPart = unwrapJsonFence(jsonPart);
 
   try {
-    const parsed = JSON.parse(jsonPart) as { sections?: unknown; summary?: unknown };
+    const parsed = JSON.parse(jsonPart) as { sections?: unknown; summary?: unknown; title?: unknown };
     if (!("sections" in parsed)) {
       return { displayContent, supplementarySections: null, jsonTrailerOk: false };
     }
@@ -98,11 +100,15 @@ export function splitResearchStructuredResponse(raw: string): {
     if (supplementarySections === null) {
       return { displayContent, supplementarySections: null, jsonTrailerOk: false };
     }
+    const title =
+      typeof parsed.title === "string" && isMeaningfulResearchText(parsed.title)
+        ? parsed.title.trim().slice(0, 80)
+        : undefined;
     const summary =
       typeof parsed.summary === "string" && isMeaningfulResearchText(parsed.summary)
         ? parsed.summary.trim().slice(0, 200)
         : undefined;
-    return { displayContent, supplementarySections, jsonTrailerOk: true, summary };
+    return { displayContent, supplementarySections, jsonTrailerOk: true, title, summary };
   } catch {
     return { displayContent, supplementarySections: null, jsonTrailerOk: false };
   }
@@ -178,4 +184,55 @@ export function summarizeForResearchChat(
     return `${s0.heading}: ${lastSpace > 60 ? slice.slice(0, lastSpace) : slice}…`;
   }
   return "Research task completed — see Research output for the full answer.";
+}
+
+/** Same heading logic as the Research output panel: model title, else starter group · label. */
+export function researchCompletionDisplayTitle(c: ResearchCompletion): string {
+  const raw = c.title?.replace(INVISIBLE_CHARS, "").trim();
+  if (raw && isMeaningfulResearchText(raw)) return raw.slice(0, 160);
+  return c.group_title ? `${c.group_title} · ${c.label}` : c.label;
+}
+
+/** Structured summary if present, else first sentence from main answer. */
+export function researchCompletionSummaryLine(c: ResearchCompletion): string | undefined {
+  const s = c.summary?.replace(INVISIBLE_CHARS, "").trim();
+  if (s && isMeaningfulResearchText(s)) return s.slice(0, 220);
+  if (c.main_answer) return deriveSummaryFromText(c.main_answer);
+  return undefined;
+}
+
+function researchNavMeaningfulnessScore(text: string): number {
+  const t = text.replace(INVISIBLE_CHARS, "").trim();
+  if (!t) return 0;
+  const words = t.split(/\s+/).filter((w) => w.replace(/[^a-zA-Z0-9]/g, "").length >= 2).length;
+  return words * 15 + Math.min(t.length, 220);
+}
+
+/**
+ * For dropdowns and section headers: pick the richer of the topic heading vs the summary line,
+ * and return the other as optional secondary context when they differ.
+ */
+export function researchCompletionNavLines(c: ResearchCompletion): {
+  primary: string;
+  secondary?: string;
+} {
+  const heading = researchCompletionDisplayTitle(c).trim();
+  const summary = researchCompletionSummaryLine(c)?.trim();
+
+  if (!summary) return { primary: heading };
+  if (!heading) return { primary: summary };
+
+  const sh = researchNavMeaningfulnessScore(heading);
+  const ss = researchNavMeaningfulnessScore(summary);
+
+  if (ss > sh) {
+    return {
+      primary: summary,
+      secondary: summary !== heading ? heading : undefined,
+    };
+  }
+  return {
+    primary: heading,
+    secondary: summary !== heading ? summary : undefined,
+  };
 }

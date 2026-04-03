@@ -96,7 +96,7 @@ export function CollapsibleBlock({
       <div
         className={`min-w-0 ${bodyClassName || "px-4 py-4"}`}
         style={collapsible && !open ? { visibility: "hidden", height: 0, overflow: "hidden", padding: 0 } : undefined}
-        {...(collapsible && !open ? { "aria-hidden": true as const } : {})}
+        {...(collapsible && !open ? { "aria-hidden": true as const, "data-collapsed": "" } : {})}
       >
         {children}
       </div>

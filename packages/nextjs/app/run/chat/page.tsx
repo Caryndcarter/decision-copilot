@@ -10,38 +10,18 @@ import { CollapsibleBlock } from "../collapsible-block";
 import { ResultChat, type ResultChatHandle } from "../result-chat";
 import { ResearchStarterDemos } from "../research-starter-demos";
 import { ResearchOutputPanel, type ResearchOutputPanelHandle } from "../research-output-panel";
-import { deriveSummaryFromText } from "@/lib/research-structured-response";
+import { researchCompletionNavLines } from "@/lib/research-structured-response";
+import { runHeadline, runPostureLabel, runProviderLabel, runShortChromeLabel } from "@/lib/run-display-name";
 import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
 import { ClarificationAnswerEditor } from "../tiptap-dynamic";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 const CLARIFICATION_SNAPSHOT_KEY = "decisionRunClarificationSnapshot";
 
-const POSTURE_LABELS: Record<string, string> = {
-  explore: "Explore",
-  pressure_test: "Pressure test",
-  surface_risks: "Surface risks",
-  generate_alternatives: "Generate alternatives",
-};
-
-function postureLabel(posture: string): string {
-  return POSTURE_LABELS[posture] ?? posture.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 function statusTextColor(status: string): string {
   if (status === "complete" || status === "pending_brief") return "text-emerald-700";
   if (status === "awaiting_clarification" || status === "processing_clarification") return "text-amber-600";
   return "text-slate-600";
-}
-
-function providerLabel(provider: string | undefined): string {
-  if (provider === "anthropic") return "Anthropic";
-  if (provider === "gemini") return "Google Gemini";
-  return "OpenAI";
-}
-
-function runLabel(r: DecisionRunResult): string {
-  return `${postureLabel(r.intake.posture)} — ${providerLabel(r.llm_provider)}`;
 }
 
 const POSTURES: Posture[] = ["explore", "pressure_test", "surface_risks", "generate_alternatives"];
@@ -326,7 +306,7 @@ function RunWithDifferentAIButton({
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
               >
                 {availableProviders.map((p) => (
-                  <option key={p} value={p}>{providerLabel(p)}</option>
+                  <option key={p} value={p}>{runProviderLabel(p)}</option>
                 ))}
               </select>
             </div>
@@ -353,7 +333,7 @@ function RunWithDifferentAIButton({
                     </svg>
                     Running…
                   </span>
-                ) : `Run with ${providerLabel(selectedProvider)}`}
+                ) : `Run with ${runProviderLabel(selectedProvider)}`}
               </button>
             </div>
           </div>
@@ -451,6 +431,8 @@ export function ChatContent() {
   const [rerunLeaningDirection, setRerunLeaningDirection] = useState("");
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
+  /** When true, rerun posture with OpenAI + Anthropic + Gemini in parallel (same as intake "all"). */
+  const [rerunAllProviders, setRerunAllProviders] = useState(false);
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   const [synthesis, setSynthesis] = useState<ProviderSynthesis | null>(null);
   const [synthesisFetching, setSynthesisFetching] = useState(false);
@@ -510,6 +492,7 @@ export function ChatContent() {
       if (available[0]) setRerunPosture(available[0]);
       setRerunLeaningDirection("");
       setRerunError(null);
+      setRerunAllProviders(false);
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
@@ -634,7 +617,7 @@ export function ChatContent() {
   const runsForDropdown = result
     ? runsForDropdownBase.map((r) => r.run_id === result.run_id ? result : r)
     : runsForDropdownBase;
-  const currentRunLabel = runLabel(result);
+  const currentRunLabel = runShortChromeLabel(result);
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
   const usedProviders = new Set<string>(
@@ -653,7 +636,7 @@ export function ChatContent() {
   );
   const canSynthesize = samePostureSiblings.length >= 1 && hasAnalysis(result);
   const synthesisProviderRunIds: Record<string, string> = synthesis
-    ? Object.fromEntries(synthesis.providers.map((p, i) => [providerLabel(p), synthesis.run_ids[i]]))
+    ? Object.fromEntries(synthesis.providers.map((p, i) => [runProviderLabel(p), synthesis.run_ids[i]]))
     : {};
 
   async function handleFetchSynthesis(force = false) {
@@ -699,6 +682,7 @@ export function ChatContent() {
           run_id: result.run_id,
           posture: rerunPosture,
           ...(rerunPosture === "pressure_test" && { leaning_direction: rerunLeaningDirection.trim() }),
+          ...(rerunAllProviders ? { llm_provider: "all" } : {}),
         }),
       });
       const data = await res.json();
@@ -708,6 +692,13 @@ export function ChatContent() {
       }
       setShowRerunModal(false);
       setRerunLeaningDirection("");
+      setRerunAllProviders(false);
+      const multi = data as { runs?: DecisionRunResult[]; primary_run_id?: string };
+      if (multi.runs && multi.primary_run_id && typeof window !== "undefined") {
+        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(multi.runs[0]));
+        router.push(`/run/chat?run_id=${multi.primary_run_id}`);
+        return;
+      }
       router.push(`/run/chat?run_id=${(data as DecisionRunResult).run_id}`);
     } catch (err) {
       setRerunError(err instanceof Error ? err.message : "Something went wrong");
@@ -743,10 +734,10 @@ export function ChatContent() {
                   {runsForDropdown.length}
                 </span>
                 <span className="hidden sm:inline rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                  {postureLabel(result.intake.posture)}
+                  {runPostureLabel(result.intake.posture)}
                 </span>
                 <span className="hidden sm:inline rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                  {providerLabel(result.llm_provider)}
+                  {runProviderLabel(result.llm_provider)}
                 </span>
                 <span
                   className={`hidden md:inline h-2 w-2 shrink-0 rounded-full ${
@@ -768,8 +759,8 @@ export function ChatContent() {
                     className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
                     role="listbox"
                   >
-                    <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      This decision
+                    <li className="px-3 py-1.5 text-xs font-semibold leading-snug text-slate-600">
+                      {runHeadline(result)}
                     </li>
                     {runsForDropdown.map((r) => (
                       <li key={r.run_id}>
@@ -782,10 +773,10 @@ export function ChatContent() {
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
-                              {postureLabel(r.intake.posture)}
+                              {runPostureLabel(r.intake.posture)}
                             </span>
                             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                              {providerLabel(r.llm_provider)}
+                              {runProviderLabel(r.llm_provider)}
                             </span>
                             {r.run_id === result.run_id ? (
                               <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
@@ -842,7 +833,9 @@ export function ChatContent() {
                         <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                           Completed
                         </li>
-                        {researchCompletions.map((r) => (
+                        {researchCompletions.map((r) => {
+                          const { primary, secondary } = researchCompletionNavLines(r);
+                          return (
                           <li key={r.research_id}>
                             <button
                               type="button"
@@ -854,12 +847,10 @@ export function ChatContent() {
                                 scrollToResearchOutputPanel();
                               }}
                             >
-                              <span className="text-sm font-medium text-slate-800">
-                                {r.summary ?? (r.main_answer ? deriveSummaryFromText(r.main_answer) : undefined) ?? (r.group_title ? `${r.group_title} · ${r.label}` : r.label)}
-                              </span>
-                              {(r.summary ?? (r.main_answer ? deriveSummaryFromText(r.main_answer) : undefined)) && (
-                                <span className="text-xs text-slate-400">{r.group_title ? `${r.group_title} · ` : ""}{r.label}</span>
-                              )}
+                              <span className="text-sm font-medium text-slate-800">{primary}</span>
+                              {secondary ? (
+                                <span className="text-xs text-slate-500">{secondary}</span>
+                              ) : null}
                               <span className="text-xs text-slate-500">
                                 {new Date(r.completed_at).toLocaleString(undefined, {
                                   dateStyle: "medium",
@@ -868,7 +859,8 @@ export function ChatContent() {
                               </span>
                             </button>
                           </li>
-                        ))}
+                          );
+                        })}
                         <li className="my-1 border-t border-slate-100" aria-hidden />
                       </>
                     )}
@@ -926,7 +918,7 @@ export function ChatContent() {
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
-              Single-page result
+              Decision Brief
             </Link>
             <Link
               href="/intake"
@@ -964,7 +956,7 @@ export function ChatContent() {
                 >
                   {availablePostures.map((p) => (
                     <option key={p} value={p}>
-                      {postureLabel(p)}
+                      {runPostureLabel(p)}
                     </option>
                   ))}
                 </select>
@@ -984,6 +976,23 @@ export function ChatContent() {
                     className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                   />
                 </div>
+              )}
+              {configuredProviders.length >= 2 && availablePostures.length > 0 && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={rerunAllProviders}
+                    onChange={(e) => setRerunAllProviders(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>
+                    <span className="font-medium">All providers (simultaneous)</span>
+                    <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                      Run OpenAI, Anthropic, and Google Gemini in parallel for this posture—same as on the intake form.
+                      You’ll land on the first run; switch others from the Analyses menu.
+                    </span>
+                  </span>
+                </label>
               )}
               {rerunError && <p className="text-sm text-red-600">{rerunError}</p>}
             </div>
@@ -1009,7 +1018,7 @@ export function ChatContent() {
                     </svg>
                     Running…
                   </span>
-                ) : "Run analysis"}
+                ) : rerunAllProviders ? "Run all providers" : "Run analysis"}
               </button>
             </div>
           </div>
@@ -1067,7 +1076,7 @@ export function ChatContent() {
               <CollapsibleBlock
                 id="synthesis-section"
                 title="Cross-provider comparison"
-                subtitle={`${synthesis.providers.map((p) => providerLabel(p)).join(", ")} · ${new Date(synthesis.generated_at).toLocaleString()}`}
+                subtitle={`${synthesis.providers.map((p) => runProviderLabel(p)).join(", ")} · ${new Date(synthesis.generated_at).toLocaleString()}`}
                 className="mt-8 border-violet-200 bg-white"
                 open={synthesisOpen}
                 onOpenChange={setSynthesisOpen}
