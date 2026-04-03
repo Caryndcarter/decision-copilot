@@ -45,7 +45,7 @@ export async function getRunsByDecisionId(decision_id: string): Promise<Decision
     .find({ decision_id })
     .sort({ createdAt: -1 })
     .toArray();
-  return docs as DecisionRunResult[];
+  return docs as unknown as DecisionRunResult[];
 }
 
 export async function insertRun(result: DecisionRunResult): Promise<void> {

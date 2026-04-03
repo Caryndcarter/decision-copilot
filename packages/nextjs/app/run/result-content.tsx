@@ -12,6 +12,7 @@ import {
 import type {
   DecisionRunResult,
   LensOutput,
+  PeopleLensOutput,
   BlindSpot,
   Tradeoff,
   StakeholderImpact,
@@ -533,9 +534,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
   const reversibilityLens = result.lens_outputs?.find((o) => o.lens === "reversibility") as
     | (LensOutput & { irreversible_steps?: string[]; safe_to_try_first?: string[] })
     | undefined;
-  const peopleLens = result.lens_outputs?.find((o) => o.lens === "people") as
-    | (LensOutput & { stakeholder_impacts?: { stakeholder: string; impact: string; sentiment: string }[]; execution_risks?: string[] })
-    | undefined;
+  const peopleLens = result.lens_outputs?.find((o) => o.lens === "people") as PeopleLensOutput | undefined;
   const hasCollapsibleLensOrBrief = Boolean(
     riskLens || reversibilityLens || peopleLens || result.decision_brief,
   );
@@ -685,7 +684,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     const draft = briefDraftRef.current;
     if (!draft || !result.decision_brief) return null;
     const title = titleRef.current?.getValue() ?? draft.title;
-    const summary = summaryRef.current?.getValue() ?? briefDraft.summary;
+    const summary = summaryRef.current?.getValue() ?? draft.summary;
     const recommendation =
       recommendationBodyRef.current?.getValue() ??
       ((draft.recommendation ?? "").includes("\n")

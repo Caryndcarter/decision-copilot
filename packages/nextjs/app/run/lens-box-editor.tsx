@@ -30,16 +30,19 @@ function itemsToContent(items: string[]) {
   };
 }
 
+/** Minimal ProseMirror JSON shape for walking list nodes */
+type PmJsonNode = { type?: string; content?: PmJsonNode[]; text?: string };
+
 /** Extract string[] from Tiptap JSON (bulletList -> listItem -> paragraph -> text) */
-function contentToItems(json: { content?: Array<Record<string, unknown>> }): string[] {
+function contentToItems(json: { content?: PmJsonNode[] }): string[] {
   const items: string[] = [];
   const bulletList = json.content?.find((n) => n.type === "bulletList");
-  const listContent = bulletList?.content as Array<{ content?: Array<Record<string, unknown>> }> | undefined;
+  const listContent = bulletList?.content;
   if (!listContent) return items;
   for (const node of listContent) {
     if (node.type !== "listItem") continue;
     const paragraph = node.content?.find((n) => n.type === "paragraph");
-    const pContent = paragraph?.content as Array<{ text?: string }> | undefined;
+    const pContent = paragraph?.content;
     const text = pContent?.map((n) => n.text ?? "").join("") ?? "";
     items.push(text);
   }
