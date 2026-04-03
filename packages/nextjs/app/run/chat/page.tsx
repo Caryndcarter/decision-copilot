@@ -1469,7 +1469,16 @@ export function ChatContent() {
                 <CollapsibleBlock
                   id="sidebar-chat"
                   title="Chat"
-                  subtitle="Q&A on this run, or a research-style answer with structured sections; full research text appears in Research output on the left."
+                  subtitle={
+                    <>
+                      <span className="font-medium text-slate-600">Send</span>
+                      {" — Q&A on this run. "}
+                      <span className="font-medium text-slate-600">Research</span>
+                      {
+                        " — longer investigative reply (suggested lookups, structured sections); full text is saved under Research output. Research turns may use your provider's live web search when available."
+                      }
+                    </>
+                  }
                   defaultOpen
                   className="border-slate-200 bg-white"
                   bodyClassName="p-0"
