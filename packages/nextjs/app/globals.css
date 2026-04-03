@@ -43,3 +43,25 @@ body {
   height: 0;
   pointer-events: none;
 }
+
+/* ── Print / PDF styles (used on Decision Brief page) ── */
+@media print {
+  body {
+    background: white !important;
+  }
+  /* Force-expand collapsed CollapsibleBlock bodies (inline styles need !important) */
+  [data-collapsed] {
+    visibility: visible !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: revert !important;
+  }
+  /* Avoid page breaks inside cards */
+  section {
+    break-inside: avoid;
+  }
+  /* Remove box shadows */
+  * {
+    box-shadow: none !important;
+  }
+}

@@ -11,6 +11,7 @@ import type {
   LLMRequestOptions,
   LLMResponse,
   LLMError,
+  WebSearchSource,
 } from "./types";
 
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -125,6 +126,11 @@ export async function run(
     requestBody.systemInstruction = systemInstruction;
   }
 
+  // Grounding with Google Search (billable). Not combined with JSON schema in this app.
+  if (options.enableWebSearch && !options.schema) {
+    requestBody.tools = [{ google_search: {} }];
+  }
+
   const url = `${GEMINI_API_BASE}/${model}:generateContent?key=${apiKey}`;
 
   const response = await fetch(url, {
@@ -160,9 +166,30 @@ export async function run(
     throw createError("INVALID_JSON", `Gemini response was not valid JSON: ${rawBody.slice(0, 100)}`, true);
   }
 
-  const candidates = data.candidates as { content?: { parts?: { text?: string }[] }; finishReason?: string }[] | undefined;
+  type GeminiCandidate = {
+    content?: { parts?: { text?: string }[] };
+    finishReason?: string;
+    groundingMetadata?: {
+      webSearchQueries?: string[];
+      web_search_queries?: string[];
+      groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+      grounding_chunks?: Array<{ web?: { uri?: string; title?: string } }>;
+    };
+    grounding_metadata?: GeminiCandidate["groundingMetadata"];
+  };
+
+  const candidates = data.candidates as GeminiCandidate[] | undefined;
   const candidate = candidates?.[0];
   const content = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+
+  const gm = candidate?.groundingMetadata ?? candidate?.grounding_metadata;
+  const webQueries = gm?.webSearchQueries ?? gm?.web_search_queries;
+  const rawChunks = gm?.groundingChunks ?? gm?.grounding_chunks;
+  const webSources: WebSearchSource[] = [];
+  for (const ch of rawChunks ?? []) {
+    const uri = ch.web?.uri;
+    if (uri) webSources.push({ uri, title: ch.web?.title });
+  }
 
   let parsed: unknown;
   if (options.schema) {
@@ -197,6 +224,9 @@ export async function run(
       provider: "gemini",
       finishReason: candidate?.finishReason,
     },
+    ...(webSources.length || webQueries?.length
+      ? { webSearch: { queries: webQueries, sources: webSources } }
+      : {}),
   };
 }
 

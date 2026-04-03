@@ -11,12 +11,14 @@ import type {
   LLMRequestOptions,
   LLMResponse,
   LLMError,
+  WebSearchSource,
 } from "./types";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-4-6";
 const DEFAULT_MAX_TOKENS = 4096;
 const API_VERSION = "2023-06-01";
+const DEFAULT_WEB_SEARCH_MAX_CONTINUATIONS = 8;
 
 function getApiKey(): string {
   const key = process.env.ANTHROPIC_API_KEY;
@@ -38,9 +40,15 @@ function safeJsonParse(str: string): unknown {
   }
 }
 
+/** API accepts string content or structured blocks (required to resume server tools after pause_turn). */
+type AnthropicApiMessage = {
+  role: "user" | "assistant";
+  content: string | Record<string, unknown>[];
+};
+
 function normalizeMessages(prompt: string | LLMMessage[]): {
   system?: string;
-  messages: Array<{ role: "user" | "assistant"; content: string }>;
+  messages: AnthropicApiMessage[];
 } {
   if (typeof prompt === "string") {
     return {
@@ -48,7 +56,6 @@ function normalizeMessages(prompt: string | LLMMessage[]): {
     };
   }
 
-  // Extract system message if present (Anthropic handles it separately)
   const systemMessage = prompt.find((m) => m.role === "system");
   const otherMessages = prompt
     .filter((m) => m.role !== "system")
@@ -63,39 +70,56 @@ function normalizeMessages(prompt: string | LLMMessage[]): {
   };
 }
 
-export async function run(
-  prompt: string | LLMMessage[],
-  options: LLMRequestOptions = {}
-): Promise<LLMResponse> {
-  const apiKey = getApiKey();
-  const { system, messages } = normalizeMessages(prompt);
-  const model = options.model ?? DEFAULT_MODEL;
+function processAssistantBlocks(
+  blocks: unknown[],
+  options: LLMRequestOptions,
+  pushSource: (uri: string | undefined, title?: string) => void,
+): { text: string; parsed: unknown } {
+  let text = "";
+  let parsed: unknown;
 
-  const requestBody: Record<string, unknown> = {
-    model,
-    messages,
-    max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
-    temperature: options.temperature ?? 0.7,
-  };
+  for (const block of blocks) {
+    const b = block as Record<string, unknown>;
+    const type = b.type as string | undefined;
 
-  if (system) {
-    requestBody.system = system;
+    if (type === "text" && typeof b.text === "string") {
+      text += b.text;
+      if (!parsed && options.schema && b.text.trim().startsWith("{")) {
+        const obj = safeJsonParse(b.text.trim());
+        if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+          parsed = obj;
+        }
+      }
+      const citations = b.citations as Array<{ url?: string; title?: string }> | undefined;
+      for (const c of citations ?? []) {
+        pushSource(c.url, c.title);
+      }
+    } else if (type === "tool_use" && b.name === "structured_response") {
+      const input = b.input;
+      if (input !== undefined && input !== null) {
+        parsed = typeof input === "string" ? safeJsonParse(input) : input;
+        text = typeof parsed === "object" && parsed !== null ? JSON.stringify(parsed) : String(input);
+      }
+    } else if (type === "web_search_tool_result") {
+      const inner = b.content;
+      const rows = Array.isArray(inner) ? inner : [];
+      for (const row of rows) {
+        if (!row || typeof row !== "object") continue;
+        const r = row as { type?: string; url?: string; title?: string };
+        if (r.type === "web_search_result") {
+          pushSource(r.url, r.title);
+        }
+      }
+    }
   }
 
-  // Add tool for structured output if schema provided
-  // Anthropic uses tool_use for structured JSON output; strict: true forces schema conformance (required fields, types)
-  if (options.schema) {
-    requestBody.tools = [
-      {
-        name: "structured_response",
-        description: "Return a structured response matching the schema",
-        input_schema: options.schema,
-        strict: true,
-      },
-    ];
-    requestBody.tool_choice = { type: "tool", name: "structured_response" };
-  }
+  return { text, parsed };
+}
 
+async function postMessages(
+  apiKey: string,
+  requestBody: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   const response = await fetch(ANTHROPIC_API_URL, {
     method: "POST",
     headers: {
@@ -122,58 +146,123 @@ export async function run(
     throw createError(`HTTP_${response.status}`, message, retryable);
   }
 
-  let data: Record<string, unknown>;
   if (!rawBody?.trim()) {
     throw createError("EMPTY_RESPONSE", "Anthropic returned an empty response", true);
   }
   try {
-    data = JSON.parse(rawBody) as Record<string, unknown>;
+    return JSON.parse(rawBody) as Record<string, unknown>;
   } catch {
     throw createError("INVALID_JSON", `Anthropic response was not valid JSON: ${rawBody.slice(0, 100)}`, true);
   }
+}
 
-  // Extract content - handle both text and tool_use responses
+export async function run(
+  prompt: string | LLMMessage[],
+  options: LLMRequestOptions = {},
+): Promise<LLMResponse> {
+  const apiKey = getApiKey();
+  const { system, messages: baseMessages } = normalizeMessages(prompt);
+  const model = options.model ?? DEFAULT_MODEL;
+
+  const requestBase: Record<string, unknown> = {
+    model,
+    max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
+    temperature: options.temperature ?? 0.7,
+  };
+
+  if (system) {
+    requestBase.system = system;
+  }
+
+  if (options.schema) {
+    requestBase.tools = [
+      {
+        name: "structured_response",
+        description: "Return a structured response matching the schema",
+        input_schema: options.schema,
+        strict: true,
+      },
+    ];
+    requestBase.tool_choice = { type: "tool", name: "structured_response" };
+  } else if (options.enableWebSearch) {
+    requestBase.tools = [
+      {
+        type: "web_search_20250305",
+        name: "web_search",
+        max_uses: 8,
+      },
+    ];
+  }
+
+  const webSources: WebSearchSource[] = [];
+  const seenUris = new Set<string>();
+  const pushSource = (uri: string | undefined, title?: string) => {
+    if (!uri || seenUris.has(uri)) return;
+    seenUris.add(uri);
+    webSources.push({ uri, title });
+  };
+
   let content = "";
   let parsed: unknown;
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let modelOut = model;
+  let stopReason: string | undefined;
 
-  for (const block of data.content ?? []) {
-    if ((block as { type?: string }).type === "text") {
-      const text = (block as { text?: string }).text ?? "";
-      content += text;
-      // If we requested schema but got no tool_use, model may have returned JSON in text
-      if (!parsed && text.trim().startsWith("{")) {
-        const obj = safeJsonParse(text.trim());
-        if (obj && typeof obj === "object" && !Array.isArray(obj)) {
-          parsed = obj;
-        }
-      }
-    } else if (
-      (block as { type?: string; name?: string }).type === "tool_use" &&
-      (block as { name?: string }).name === "structured_response"
-    ) {
-      const input = (block as { input?: unknown }).input;
-      if (input !== undefined && input !== null) {
-        parsed = typeof input === "string" ? safeJsonParse(input) : input;
-        content = typeof parsed === "object" && parsed !== null ? JSON.stringify(parsed) : String(input);
-      }
+  const usePauseLoop = Boolean(options.enableWebSearch && !options.schema);
+  const maxContinuations = usePauseLoop
+    ? Math.max(
+        1,
+        Number.parseInt(process.env.ANTHROPIC_WEB_SEARCH_MAX_CONTINUATIONS ?? "", 10) ||
+          DEFAULT_WEB_SEARCH_MAX_CONTINUATIONS,
+      )
+    : 1;
+
+  let workingMessages: AnthropicApiMessage[] = baseMessages;
+  const mergedAssistantBlocks: Record<string, unknown>[] = [];
+
+  for (let round = 0; round < maxContinuations; round++) {
+    const data = await postMessages(apiKey, { ...requestBase, messages: workingMessages });
+
+    const blocks = Array.isArray(data.content) ? data.content : [];
+    mergedAssistantBlocks.push(...(blocks as Record<string, unknown>[]));
+
+    const { text, parsed: roundParsed } = processAssistantBlocks(blocks, options, pushSource);
+    content += text;
+    if (roundParsed !== undefined) parsed = roundParsed;
+
+    const usage = data.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+    if (usage) {
+      promptTokens += usage.input_tokens ?? 0;
+      completionTokens += usage.output_tokens ?? 0;
     }
+    if (typeof data.model === "string") modelOut = data.model;
+    stopReason = typeof data.stop_reason === "string" ? data.stop_reason : undefined;
+
+    if (!usePauseLoop || stopReason !== "pause_turn") {
+      break;
+    }
+
+    workingMessages = [...baseMessages, { role: "assistant", content: [...mergedAssistantBlocks] }];
   }
 
   return {
     content,
     parsed,
-    usage: data.usage
-      ? {
-          promptTokens: data.usage.input_tokens,
-          completionTokens: data.usage.output_tokens,
-          totalTokens: data.usage.input_tokens + data.usage.output_tokens,
-        }
-      : undefined,
+    usage:
+      promptTokens > 0 || completionTokens > 0
+        ? {
+            promptTokens,
+            completionTokens,
+            totalTokens: promptTokens + completionTokens,
+          }
+        : undefined,
     meta: {
-      model: data.model ?? model,
+      model: modelOut,
       provider: "anthropic",
-      finishReason: data.stop_reason,
+      finishReason: stopReason,
     },
+    ...(webSources.length ? { webSearch: { sources: webSources } } : {}),
   };
 }
 

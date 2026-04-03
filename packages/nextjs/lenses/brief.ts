@@ -21,7 +21,7 @@ const BRIEF_OUTPUT_SCHEMA = {
     title: {
       type: "string",
       description:
-        "Short, contextual title for the brief (e.g. 'Recommendation: Proceed with DB switch after staging')",
+        "Short topic-style title: what decision is being made (e.g. 'Evaluating a mid-year reorg'). Not a recommendation sentence; match the separate decision-title step if one was provided.",
     },
     summary: {
       type: "string",
@@ -40,8 +40,10 @@ const BRIEF_OUTPUT_SCHEMA = {
     next_steps: {
       type: "array",
       items: { type: "string" },
-      description: "3-7 concrete, actionable next steps the decision-maker can take (required; do not leave empty)",
-      minItems: 1,
+      description:
+        "REQUIRED: at least 3 distinct, concrete, actionable next steps (not placeholders). The decision-maker must be able to act on each item this week or month.",
+      minItems: 3,
+      maxItems: 7,
     },
     custom_sections: {
       type: "array",
@@ -61,7 +63,26 @@ const BRIEF_OUTPUT_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-function formatLensOutputs(lensOutputs: LensOutput[]): string {
+const MIN_NEXT_STEPS = 3;
+
+/** Narrow follow-up when the main brief call returns too few next_steps (common with Anthropic tool_use). */
+const NEXT_STEPS_REPAIR_SCHEMA = {
+  type: "object",
+  properties: {
+    next_steps: {
+      type: "array",
+      items: { type: "string" },
+      description: "At least 3 concrete, actionable next steps grounded in the decision",
+      minItems: MIN_NEXT_STEPS,
+      maxItems: 7,
+    },
+  },
+  required: ["next_steps"],
+  additionalProperties: false,
+} as const;
+
+/** Shared formatting for brief synthesis and decision title generation. */
+export function formatLensOutputs(lensOutputs: LensOutput[]): string {
   const parts: string[] = [];
   for (const out of lensOutputs) {
     if (out.lens === "risk") {
@@ -133,11 +154,11 @@ export function buildBriefPrompt(
   const baseInstructions = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
 
 Output (all fields required; do not leave any array empty):
-- title: A short, contextual title (e.g. "Recommendation: Proceed with DB switch after staging" or "Exploring database migration options"). Not generic like "Decision brief".
+- title: A short **topic** title — what decision or exploration this is (e.g. "Database migration timing and vendor choice"). Do **not** phrase as a recommendation ("Recommendation:", "You should…", "Proceed with…"). Not generic like "Decision brief".
 - summary: 2-4 sentences that synthesize the situation and the key findings for a busy reader.
 - recommendation: One clear sentence on what the decision-maker should do next.
 - key_considerations: 3-7 short items to keep in mind.
-- next_steps: 3-7 concrete, actionable next steps the decision-maker can take (required; always provide at least 3).`;
+- next_steps: **MANDATORY — minimum 3 items, maximum 7.** Each string must be a concrete action (verb-led: e.g. "Schedule…", "Document…", "Validate…"). Never return an empty array, never return fewer than 3 steps, and never use placeholders like "TBD" or "See above". If you are unsure, still propose three reasonable actions implied by the lenses.`;
 
   const formatInstructionBlock = formatInstruction
     ? `
@@ -167,7 +188,7 @@ ${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
 ${lensBlock}
 ${clarBlock}
 
-Produce the decision brief (title, summary, recommendation, key_considerations, next_steps${formatInstruction ? ", custom_sections" : ""}).`;
+Produce the decision brief (title, summary, recommendation, key_considerations, next_steps${formatInstruction ? ", custom_sections" : ""}). The next_steps array MUST contain at least 3 non-empty strings before you finish.`;
 
   return [
     { role: "system", content: systemPrompt },
@@ -225,6 +246,89 @@ function parseBriefOutput(parsed: unknown, generated_at: string): DecisionBrief 
   };
 }
 
+function mergeUniqueStepLists(a: string[], b: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of [...a, ...b]) {
+    const t = s.trim();
+    if (!t) continue;
+    const k = t.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+  }
+  return out.slice(0, 7);
+}
+
+/** Last resort if the model still returns too few steps (keeps the UI and contract valid). */
+function padNextStepsToMinimum(steps: string[], intake: DecisionIntake): string[] {
+  let out = mergeUniqueStepLists(steps, []);
+  const snippet =
+    intake.situation.split(/[.!?]/)[0]?.trim().slice(0, 100) || "this decision";
+  const fillers = [
+    `List the top open questions about ${snippet} and assign an owner and date to resolve each.`,
+    `Review the main risks from the analysis with stakeholders and agree on one mitigation to try first.`,
+    `Set a calendar checkpoint to revisit this recommendation after any planned discovery or pilot work.`,
+  ];
+  for (const f of fillers) {
+    if (out.length >= MIN_NEXT_STEPS) break;
+    out = mergeUniqueStepLists(out, [f]);
+  }
+  return out;
+}
+
+async function runNextStepsRepair(
+  intake: DecisionIntake,
+  lensOutputs: LensOutput[],
+  clarifications: Clarification[],
+  current: DecisionBrief,
+  provider: LLMProvider
+): Promise<string[] | null> {
+  const lensBlock = formatLensOutputs(lensOutputs);
+  const clarBlock = formatClarifications(clarifications);
+  const messages: LLMMessage[] = [
+    {
+      role: "system",
+      content: `Your only task is to return next_steps: at least ${MIN_NEXT_STEPS} distinct, concrete, verb-led actions the decision-maker can take soon. Ground them in the situation, lens analyses, and the recommendation. Do not repeat vague advice; each step must be actionable alone.`,
+    },
+    {
+      role: "user",
+      content: `## Situation
+${intake.situation}
+
+## Constraints
+${intake.constraints}
+
+## Posture
+${intake.posture}${intake.leaning_direction ? ` · Leaning toward: ${intake.leaning_direction}` : ""}
+
+## Lens analyses
+${lensBlock}
+${clarBlock}
+
+## Brief already produced
+Title: ${current.title}
+Summary: ${current.summary}
+Recommendation: ${current.recommendation}
+Key considerations: ${(current.key_considerations ?? []).join(" | ") || "(none)"}
+Existing next_steps (improve or replace if too few or weak): ${JSON.stringify(current.next_steps)}
+
+Return at least ${MIN_NEXT_STEPS} strong next_steps in the structured output.`,
+    },
+  ];
+
+  const response = await getClient(provider).run(messages, {
+    schema: NEXT_STEPS_REPAIR_SCHEMA as unknown as Record<string, unknown>,
+    temperature: 0.35,
+    maxTokens: 600,
+  });
+
+  if (!response.parsed || typeof response.parsed !== "object") return null;
+  const raw = response.parsed as { next_steps?: unknown };
+  const steps = normalizeStringArray(raw.next_steps);
+  return steps.length > 0 ? steps : null;
+}
+
 export async function runBriefSynthesis(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
@@ -235,7 +339,7 @@ export async function runBriefSynthesis(
   const messages = buildBriefPrompt(intake, lensOutputs, clarifications, formatInstruction);
 
   const response = await getClient(provider).run(messages, {
-    schema: BRIEF_OUTPUT_SCHEMA,
+    schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
     temperature: 0.5,
     maxTokens: formatInstruction ? 2048 : 1024, // More tokens when custom sections requested
   });
@@ -245,5 +349,21 @@ export async function runBriefSynthesis(
   }
 
   const generated_at = new Date().toISOString();
-  return parseBriefOutput(response.parsed, generated_at);
+  let brief = parseBriefOutput(response.parsed, generated_at);
+
+  if (brief.next_steps.length < MIN_NEXT_STEPS) {
+    const repaired = await runNextStepsRepair(intake, lensOutputs, clarifications, brief, provider);
+    if (repaired?.length) {
+      brief = {
+        ...brief,
+        next_steps: mergeUniqueStepLists(brief.next_steps, repaired),
+      };
+    }
+  }
+
+  if (brief.next_steps.length < MIN_NEXT_STEPS) {
+    brief = { ...brief, next_steps: padNextStepsToMinimum(brief.next_steps, intake) };
+  }
+
+  return brief;
 }

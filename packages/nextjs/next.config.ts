@@ -7,7 +7,8 @@ config({ path: path.join(__dirname, "../../.env") });
 config({ path: path.join(__dirname, "../../.env.local") });
 
 const nextConfig: NextConfig = {
-  reactStrictMode: true,
+  // TipTap v3 useEditor + React Strict Mode double-mount destroys editors before mount completes.
+  reactStrictMode: false,
   outputFileTracingRoot: path.join(__dirname, "../.."),
 };
 

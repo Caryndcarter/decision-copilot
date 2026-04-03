@@ -5,27 +5,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { DecisionRunResult, Posture, RunVariant, DecisionBrief } from "@/types/decision";
 import { ResultContent, type ResultContentHandle } from "../result-content";
-import { ClarificationForm } from "../clarification-form";
-import type { ClarificationAnswersMap } from "../clarification-form";
+import { ClarificationForm, type ClarificationAnswersMap } from "../clarification-form";
 import { ResultChat } from "../result-chat";
+import { CollapsibleBlock } from "../collapsible-block";
+import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
+import { isMeaningfulResearchText, researchCompletionNavLines } from "@/lib/research-structured-response";
+import { runHeadline, runPostureLabel, runShortChromeLabel } from "@/lib/run-display-name";
 
 const RUN_RESULT_KEY = "decisionRunResult";
-
-const POSTURE_LABELS: Record<string, string> = {
-  explore: "Explore",
-  pressure_test: "Pressure test",
-  surface_risks: "Surface risks",
-  generate_alternatives: "Generate alternatives",
-};
-
-function postureLabel(posture: string): string {
-  return POSTURE_LABELS[posture] ?? posture.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function runLabel(r: DecisionRunResult): string {
-  const provider = r.llm_provider === "anthropic" ? "Anthropic" : "OpenAI";
-  return `${postureLabel(r.intake.posture)} — ${provider}`;
-}
 
 const POSTURES: Posture[] = ["explore", "pressure_test", "surface_risks", "generate_alternatives"];
 
@@ -123,15 +110,16 @@ function RunResultContent() {
   const [rerunLeaningDirection, setRerunLeaningDirection] = useState("");
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
+  const [rerunAllProviders, setRerunAllProviders] = useState(false);
+  const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   const [canSwitchProvider, setCanSwitchProvider] = useState(false);
-  // Variant state
+  const [researchOpen, setResearchOpen] = useState(true);
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [initialChatMessage, setInitialChatMessage] = useState<{ role: "assistant"; content: string } | null>(null);
   const [reflectCalled, setReflectCalled] = useState(false);
   const [requestedSuggestion, setRequestedSuggestion] = useState<string | null>(null);
   const [requestingSuggestion, setRequestingSuggestion] = useState(false);
-  // Track current brief (including unsaved edits) for chat context
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
   const resultContentRef = useRef<ResultContentHandle>(null);
 
@@ -140,9 +128,13 @@ function RunResultContent() {
       .then((res) => res.json())
       .then((data: { providers?: string[] }) => {
         const list = Array.isArray(data?.providers) ? data.providers : [];
+        setConfiguredProviders(list);
         setCanSwitchProvider(list.includes("openai") && list.includes("anthropic"));
       })
-      .catch(() => setCanSwitchProvider(false));
+      .catch(() => {
+        setConfiguredProviders([]);
+        setCanSwitchProvider(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -203,6 +195,7 @@ function RunResultContent() {
       if (available[0]) setRerunPosture(available[0]);
       setRerunLeaningDirection("");
       setRerunError(null);
+      setRerunAllProviders(false);
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
@@ -355,7 +348,7 @@ function RunResultContent() {
   const runsList = otherRuns.length > 0 ? otherRuns : [result];
   const hasCurrent = result && runsList.some((r) => r.run_id === result.run_id);
   const runsForDropdown = hasCurrent ? runsList : result ? [result, ...runsList] : runsList;
-  const currentRunLabel = runLabel(result);
+  const currentRunLabel = runShortChromeLabel(result);
   const posturesAlreadyRun = new Set(runsForDropdown.map((r) => r.intake.posture));
   const availablePostures = POSTURES.filter((p) => !posturesAlreadyRun.has(p));
 
@@ -382,6 +375,7 @@ function RunResultContent() {
           run_id: result.run_id,
           posture: rerunPosture,
           ...(rerunPosture === "pressure_test" && { leaning_direction: rerunLeaningDirection.trim() }),
+          ...(rerunAllProviders ? { llm_provider: "all" } : {}),
         }),
       });
       const data = await res.json();
@@ -391,6 +385,13 @@ function RunResultContent() {
       }
       setShowRerunModal(false);
       setRerunLeaningDirection("");
+      setRerunAllProviders(false);
+      const multi = data as { runs?: DecisionRunResult[]; primary_run_id?: string };
+      if (multi.runs && multi.primary_run_id && typeof window !== "undefined") {
+        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(multi.runs[0]));
+        router.push(`/run/chat?run_id=${multi.primary_run_id}`);
+        return;
+      }
       router.push(`/run/chat?run_id=${(data as DecisionRunResult).run_id}`);
     } catch (err) {
       setRerunError(err instanceof Error ? err.message : "Something went wrong");
@@ -401,12 +402,13 @@ function RunResultContent() {
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
+      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm print:static print:shadow-none print:border-none">
         <div className="mx-auto max-w-3xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis <span className="font-medium text-slate-600">— {currentRunLabel}</span>
+            Decision analysis{" "}
+            <span className="font-medium text-slate-600">— {currentRunLabel}</span>
           </h1>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap print:hidden">
             <div className="relative">
               <button
                 type="button"
@@ -429,7 +431,7 @@ function RunResultContent() {
                           className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-sky-50 font-medium text-sky-800" : "text-slate-700 hover:bg-slate-50"}`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
-                          {runLabel(r)}
+                          {runShortChromeLabel(r)}
                           {r.run_id === result.run_id && " (current)"}
                         </Link>
                       </li>
@@ -438,25 +440,28 @@ function RunResultContent() {
                 </>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowRerunModal(true)}
-              className="rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
-            >
-              Run with different posture
-            </button>
-            {canSwitchProvider && (
-              <RunWithDifferentAIButton
-                result={result}
-                onRerun={(newRunId) => router.push(`/run/result?run_id=${newRunId}`)}
-              />
-            )}
             <Link
               href={`/run/chat${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
               Chat view
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                const prev = document.title;
+                const briefTitle = result.decision_brief?.title?.trim();
+                const raw = (briefTitle && briefTitle !== "Decision brief")
+                  ? briefTitle
+                  : (result.decision_title?.trim() || runHeadline(result));
+                document.title = `Decision Brief – ${raw}`;
+                window.addEventListener("afterprint", () => { document.title = prev; }, { once: true });
+                window.print();
+              }}
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+            >
+              Download PDF
+            </button>
             <Link
               href="/intake"
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
@@ -488,7 +493,7 @@ function RunResultContent() {
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                 >
                   {availablePostures.map((p) => (
-                    <option key={p} value={p}>{postureLabel(p)}</option>
+                    <option key={p} value={p}>{runPostureLabel(p)}</option>
                   ))}
                 </select>
               </div>
@@ -506,6 +511,22 @@ function RunResultContent() {
                   />
                 </div>
               )}
+              {configuredProviders.length >= 2 && availablePostures.length > 0 && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={rerunAllProviders}
+                    onChange={(e) => setRerunAllProviders(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>
+                    <span className="font-medium">All providers (simultaneous)</span>
+                    <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                      Run OpenAI, Anthropic, and Google Gemini in parallel for this posture—same as on the intake form.
+                    </span>
+                  </span>
+                </label>
+              )}
               {rerunError && <p className="text-sm text-red-600">{rerunError}</p>}
             </div>
             <div className="mt-6 flex justify-end gap-2">
@@ -518,7 +539,7 @@ function RunResultContent() {
                 disabled={rerunSubmitting || availablePostures.length === 0 || (rerunPosture === "pressure_test" && !rerunLeaningDirection.trim())}
                 className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
               >
-                {rerunSubmitting ? "Running…" : "Run analysis"}
+                {rerunSubmitting ? "Running…" : rerunAllProviders ? "Run all providers" : "Run analysis"}
               </button>
             </div>
           </div>
@@ -526,7 +547,6 @@ function RunResultContent() {
       )}
 
       <div className="mx-auto max-w-3xl px-6 py-8">
-        {/* Version switcher when variants exist */}
         {result.variants && result.variants.length > 0 && (
           <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Analysis versions</h3>
@@ -565,7 +585,6 @@ function RunResultContent() {
           </div>
         )}
 
-        {/* Show variant content or base content */}
         {activeVariant ? (
           <ResultContent
             ref={resultContentRef}
@@ -577,6 +596,20 @@ function RunResultContent() {
             variantId={activeVariant.variant_id}
             onRunUpdate={handleUpdatedResult}
             onBriefChange={setCurrentBrief}
+            onExpandAll={() => setResearchOpen(true)}
+            onCollapseAll={() => setResearchOpen(false)}
+            onJumpToResearch={
+              (result.research_completions ?? []).length > 0
+                ? () => {
+                    setResearchOpen(true);
+                    setTimeout(() => {
+                      document
+                        .getElementById("brief-research-section")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 50);
+                  }
+                : undefined
+            }
           />
         ) : (
           <ResultContent
@@ -590,16 +623,31 @@ function RunResultContent() {
               }
             }}
             onBriefChange={setCurrentBrief}
+            onExpandAll={() => setResearchOpen(true)}
+            onCollapseAll={() => setResearchOpen(false)}
+            onJumpToResearch={
+              (result.research_completions ?? []).length > 0
+                ? () => {
+                    setResearchOpen(true);
+                    setTimeout(() => {
+                      document
+                        .getElementById("brief-research-section")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 50);
+                  }
+                : undefined
+            }
           />
         )}
 
-        {result.clarification_needed &&
-          result.clarification_questions &&
-          result.clarification_questions.length > 0 && (
-            <ClarificationForm result={result} onUpdatedResult={handleUpdatedResult} />
-          )}
+        <div className="print:hidden">
+          {result.clarification_needed &&
+            result.clarification_questions &&
+            result.clarification_questions.length > 0 && (
+              <ClarificationForm result={result} onUpdatedResult={handleUpdatedResult} />
+            )}
+        </div>
 
-        {/* Chat with format suggestion support - show when run is finished */}
         {runIsFinished && (
           <>
             <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50/80 p-3">
@@ -608,7 +656,10 @@ function RunResultContent() {
               </p>
               {requestingSuggestion ? (
                 <div className="mt-2 flex items-center gap-2 rounded-md border border-sky-300 bg-sky-100/80 px-3 py-2.5 text-sm text-sky-800">
-                  <span className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                  <span
+                    className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent"
+                    aria-hidden
+                  />
                   <span>Thinking…</span>
                 </div>
               ) : (
@@ -653,33 +704,76 @@ function RunResultContent() {
                 </div>
               )}
             </div>
-          <ResultChat
-            runId={result.run_id}
-            initialMessages={initialChatMessage ? [initialChatMessage] : undefined}
-            clarificationContext={
-              result.clarification_questions?.length && result.clarifications?.length
-                ? (() => {
-                    const last = result.clarifications[result.clarifications.length - 1];
-                    const answers: ClarificationAnswersMap = {};
-                    for (const a of last.answers ?? []) {
-                      answers[`${a.lens}-${a.question_id}`] = a.answer;
-                    }
-                    return Object.keys(answers).length > 0
-                      ? { questions: result.clarification_questions, answers }
-                      : undefined;
-                  })()
-                : undefined
-            }
-            onAcceptFormatSuggestion={handleCreateVariant}
-            creatingVariant={creatingVariant}
-            variantId={activeVariantId ?? undefined}
-            decisionBrief={currentBrief ?? undefined}
-            getBriefForChat={() => resultContentRef.current?.getCurrentBrief() ?? currentBrief ?? undefined}
-          />
+            <ResultChat
+              runId={result.run_id}
+              initialMessages={initialChatMessage ? [initialChatMessage] : undefined}
+              clarificationContext={
+                result.clarification_questions?.length && result.clarifications?.length
+                  ? (() => {
+                      const last = result.clarifications[result.clarifications.length - 1];
+                      const answers: ClarificationAnswersMap = {};
+                      for (const a of last.answers ?? []) {
+                        answers[`${a.lens}-${a.question_id}`] = a.answer;
+                      }
+                      return Object.keys(answers).length > 0
+                        ? { questions: result.clarification_questions, answers }
+                        : undefined;
+                    })()
+                  : undefined
+              }
+              onAcceptFormatSuggestion={handleCreateVariant}
+              creatingVariant={creatingVariant}
+              variantId={activeVariantId ?? undefined}
+              decisionBrief={currentBrief ?? undefined}
+              getBriefForChat={() => resultContentRef.current?.getCurrentBrief() ?? currentBrief ?? undefined}
+            />
           </>
         )}
 
-        <div className="mt-8">
+        {(result.research_completions ?? []).length > 0 && (
+          <div className="mt-8">
+            <CollapsibleBlock
+              id="brief-research-section"
+              title="Research"
+              open={researchOpen}
+              onOpenChange={setResearchOpen}
+              className="border-violet-200 bg-white"
+              bodyClassName="space-y-5 px-5 pb-5 pt-3"
+            >
+              {(result.research_completions ?? []).map((rc) => {
+                const { primary, secondary } = researchCompletionNavLines(rc);
+                const sectionsWithBody = (rc.sections ?? []).filter((s) => isMeaningfulResearchText(s.body));
+                const hasMain = Boolean(rc.main_answer && isMeaningfulResearchText(rc.main_answer));
+                return (
+                  <div key={rc.research_id} className="rounded-md border border-violet-100 bg-slate-50/60 p-4">
+                    <div className="mb-3">
+                      <p className="text-sm font-semibold text-slate-800">{primary}</p>
+                      {secondary ? <p className="mt-0.5 text-xs text-slate-500">{secondary}</p> : null}
+                    </div>
+                    <div className="space-y-4">
+                      {hasMain && <ResearchMarkdown source={rc.main_answer!} />}
+                      {sectionsWithBody.map((s, j) => (
+                        <section key={j}>
+                          <h4 className="text-sm font-semibold text-slate-900">
+                            <ResearchMarkdownInline source={s.heading} />
+                          </h4>
+                          <div className="mt-1.5">
+                            <ResearchMarkdown source={s.body} />
+                          </div>
+                        </section>
+                      ))}
+                      {!hasMain && sectionsWithBody.length === 0 && (
+                        <p className="text-sm text-slate-500">No content stored for this research task.</p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </CollapsibleBlock>
+          </div>
+        )}
+
+        <div className="mt-8 print:hidden">
           <button
             type="button"
             onClick={() => setShowRaw((v) => !v)}

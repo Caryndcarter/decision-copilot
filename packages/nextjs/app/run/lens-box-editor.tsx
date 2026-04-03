@@ -2,7 +2,8 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useImperativeHandle, useRef, forwardRef } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from "react";
+import { useTiptapViewAttached } from "./use-tiptap-view-attached";
 
 /** Convert string[] to Tiptap doc with bullet list */
 function itemsToContent(items: string[]) {
@@ -73,21 +74,37 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
   },
   ref
 ) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
 
-  const editor = useEditor({
-    key: editorKey,
-    extensions: [StarterKit],
-    content: itemsToContent(items),
-    editable,
-    immediatelyRender: false,
-    editorProps: {
+  const extensions = useMemo(() => [StarterKit], []);
+  const editorProps = useMemo(
+    () => ({
       attributes: {
         class: "prose prose-sm max-w-none min-h-[80px] outline-none focus:outline-none",
+        tabindex: "0",
       },
+    }),
+    [],
+  );
+  const itemsSignature = items.join("\u0000");
+  const initialContent = useMemo(() => itemsToContent(items), [itemsSignature]);
+
+  const editor = useEditor(
+    {
+      extensions,
+      content: initialContent,
+      editable,
+      immediatelyRender: false,
+      editorProps,
     },
-  });
+    [editorKey, itemsSignature],
+  );
+
+  const viewAttached = useTiptapViewAttached(editor);
 
   useEffect(() => {
     if (!editor) return;
@@ -101,7 +118,9 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
       onSaveRef.current(next);
     };
     editor.on("blur", onBlur);
-    return () => editor.off("blur", onBlur);
+    return () => {
+      editor.off("blur", onBlur);
+    };
   }, [editor, editable]);
 
   const handleSave = useCallback(() => {
@@ -114,7 +133,36 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
 
   useImperativeHandle(ref, () => ({ getItems }), [getItems]);
 
-  if (!editor) {
+  // Document-level capture listener: fires before any other handler, so ProseMirror
+  // can never preventDefault() our focus call away. Only acts when the click target
+  // is inside this editor's DOM node.
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // EditorContent mounts the ProseMirror view after `editor` exists; `editor.view` throws until then.
+  useEffect(() => {
+    if (!mounted || !editor || !editable || !viewAttached) return;
+    const editorDom = editor.view.dom as HTMLElement;
+    const focus = (e: MouseEvent) => {
+      if (!editorDom.contains(e.target as Node)) return;
+      if (!editor.isDestroyed) {
+        editor.commands.focus();
+        editorDom.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("mousedown", focus, true);
+    return () => document.removeEventListener("mousedown", focus, true);
+  }, [mounted, editor, editable, viewAttached]);
+
+  useEffect(() => {
+    if (!mounted || !editor) return;
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const stop = (e: KeyboardEvent) => e.stopPropagation();
+    wrapper.addEventListener("keydown", stop, true);
+    return () => wrapper.removeEventListener("keydown", stop, true);
+  }, [mounted, editor]);
+
+  if (!mounted || !editor) {
     return (
       <div className={`animate-pulse rounded border border-slate-200 bg-slate-50 p-3 ${className}`}>
         <p className="text-sm text-slate-500">Loading editor…</p>
@@ -123,7 +171,10 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
   }
 
   return (
-    <div className={`lens-box-editor ${className}`}>
+    <div
+      ref={wrapperRef}
+      className={`lens-box-editor relative z-[1] ${className}`}
+    >
       <EditorContent editor={editor} />
       {editable && !hideSaveHint && (
         <div className="mt-2 flex items-center justify-between gap-2">

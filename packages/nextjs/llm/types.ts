@@ -12,6 +12,12 @@ export interface LLMMessage {
   content: string;
 }
 
+/** URLs surfaced by provider web search / grounding (for UI or logging). */
+export interface WebSearchSource {
+  title?: string;
+  uri: string;
+}
+
 export interface LLMRequestOptions {
   /** Model identifier (provider-specific) */
   model?: string;
@@ -21,6 +27,11 @@ export interface LLMRequestOptions {
   temperature?: number;
   /** Optional JSON schema for structured output */
   schema?: Record<string, unknown>;
+  /**
+   * When true, use the provider’s web search / grounding if available (extra billing).
+   * Ignored when `schema` is set (structured output path).
+   */
+  enableWebSearch?: boolean;
 }
 
 export interface LLMResponse {
@@ -38,6 +49,11 @@ export interface LLMResponse {
     model: string;
     provider: LLMProvider;
     finishReason?: string;
+  };
+  /** Populated when web search / grounding ran */
+  webSearch?: {
+    queries?: string[];
+    sources?: WebSearchSource[];
   };
 }
 

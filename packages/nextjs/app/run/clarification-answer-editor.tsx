@@ -2,7 +2,8 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useCallback, useImperativeHandle, forwardRef } from "react";
+import { useEffect, useCallback, useImperativeHandle, useMemo, useRef, useState, forwardRef } from "react";
+import { useTiptapViewAttached } from "./use-tiptap-view-attached";
 
 function textToContent(text: string) {
   return {
@@ -45,21 +46,39 @@ export const ClarificationAnswerEditor = forwardRef<
   { value, onChange, className = "", editorKey, variant = "default" },
   ref
 ) {
-  const editor = useEditor({
-    key: editorKey,
-    extensions: [StarterKit.configure({ bulletList: false, orderedList: false, listItem: false })],
-    content: textToContent(value),
-    editable: true,
-    immediatelyRender: false,
-    editorProps: {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  const extensions = useMemo(
+    () => [StarterKit.configure({ bulletList: false, orderedList: false, listItem: false })],
+    [],
+  );
+  const editorProps = useMemo(
+    () => ({
       attributes: {
         class:
           variant === "inline"
             ? "min-h-[1.5rem] w-full rounded border-0 bg-transparent px-0 py-1 text-slate-800 focus:outline-none focus:ring-0"
             : "min-h-[2.5rem] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500",
+        tabindex: "0",
       },
+    }),
+    [variant],
+  );
+  const initialContent = useMemo(() => textToContent(value), [value]);
+
+  const editor = useEditor(
+    {
+      extensions,
+      content: initialContent,
+      editable: true,
+      immediatelyRender: false,
+      editorProps,
     },
-  });
+    [editorKey, value],
+  );
+
+  const viewAttached = useTiptapViewAttached(editor);
 
   const getValue = useCallback(() => (editor ? contentToText(editor.getJSON()) : ""), [editor]);
   useImperativeHandle(ref, () => ({ getValue }), [getValue]);
@@ -83,8 +102,44 @@ export const ClarificationAnswerEditor = forwardRef<
     };
   }, [editor, onChange]);
 
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!mounted || !editor || !viewAttached) return;
+    const editorDom = editor.view.dom as HTMLElement;
+    const focus = (e: MouseEvent) => {
+      if (!editorDom.contains(e.target as Node)) return;
+      if (!editor.isDestroyed) {
+        editor.commands.focus();
+        editorDom.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("mousedown", focus, true);
+    return () => document.removeEventListener("mousedown", focus, true);
+  }, [mounted, editor, viewAttached]);
+
+  useEffect(() => {
+    if (!mounted || !editor) return;
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const stop = (e: KeyboardEvent) => e.stopPropagation();
+    wrapper.addEventListener("keydown", stop, true);
+    return () => wrapper.removeEventListener("keydown", stop, true);
+  }, [mounted, editor]);
+
+  if (!mounted || !editor) {
+    return (
+      <div className={`animate-pulse rounded border border-slate-200 bg-slate-50 px-3 py-2 ${className}`}>
+        <p className="text-sm text-slate-500">Loading editor…</p>
+      </div>
+    );
+  }
+
   return (
-    <div className={className}>
+    <div
+      ref={wrapperRef}
+      className={className}
+    >
       <EditorContent editor={editor} />
     </div>
   );

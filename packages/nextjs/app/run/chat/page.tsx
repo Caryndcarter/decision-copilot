@@ -1,43 +1,27 @@
 "use client";
 
-import { useEffect, useState, useRef, Suspense } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { DecisionRunResult, LensQuestion, Posture, DecisionBrief, ProviderSynthesis, SynthesisPoint } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
-import { ResultChat } from "../result-chat";
-import { ClarificationForm } from "../clarification-form";
-import { ClarificationAnswerEditor } from "../clarification-answer-editor";
+import { CollapsibleBlock } from "../collapsible-block";
+import { ResultChat, type ResultChatHandle } from "../result-chat";
+import { ResearchStarterDemos } from "../research-starter-demos";
+import { ResearchOutputPanel, type ResearchOutputPanelHandle } from "../research-output-panel";
+import { researchCompletionNavLines } from "@/lib/research-structured-response";
+import { runHeadline, runPostureLabel, runProviderLabel, runShortChromeLabel } from "@/lib/run-display-name";
+import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
+import { ClarificationAnswerEditor } from "../tiptap-dynamic";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 const CLARIFICATION_SNAPSHOT_KEY = "decisionRunClarificationSnapshot";
-
-const POSTURE_LABELS: Record<string, string> = {
-  explore: "Explore",
-  pressure_test: "Pressure test",
-  surface_risks: "Surface risks",
-  generate_alternatives: "Generate alternatives",
-};
-
-function postureLabel(posture: string): string {
-  return POSTURE_LABELS[posture] ?? posture.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 function statusTextColor(status: string): string {
   if (status === "complete" || status === "pending_brief") return "text-emerald-700";
   if (status === "awaiting_clarification" || status === "processing_clarification") return "text-amber-600";
   return "text-slate-600";
-}
-
-function providerLabel(provider: string | undefined): string {
-  if (provider === "anthropic") return "Anthropic";
-  if (provider === "gemini") return "Google Gemini";
-  return "OpenAI";
-}
-
-function runLabel(r: DecisionRunResult): string {
-  return `${postureLabel(r.intake.posture)} — ${providerLabel(r.llm_provider)}`;
 }
 
 const POSTURES: Posture[] = ["explore", "pressure_test", "surface_risks", "generate_alternatives"];
@@ -89,12 +73,15 @@ function AnsweredQuestionsSidebar({
   answers,
   sections = [],
   embedded = false,
+  hideOuterTitle = false,
   onSave,
 }: {
   questions: LensQuestion[];
   answers: ClarificationAnswersMap;
   sections?: ClarificationSection[];
   embedded?: boolean;
+  /** Omit top “Follow-up questions” heading (parent supplies title, e.g. CollapsibleBlock) */
+  hideOuterTitle?: boolean;
   onSave?: (answers: ClarificationAnswersMap) => void;
 }) {
   const [draftAnswers, setDraftAnswers] = useState<ClarificationAnswersMap>({ ...answers });
@@ -208,13 +195,22 @@ function AnsweredQuestionsSidebar({
 
   return (
     <div className={wrapperClass}>
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-        Follow-up questions
-      </h2>
-      <p className="mt-1 mb-4 text-sm text-slate-600">
-        The analysis on the left has been updated with your answers below. Edit inline; changes save when you click away.
-      </p>
-      <div className="space-y-4">
+      {hideOuterTitle ? (
+        <p className="mb-4 text-sm text-slate-600">
+          Edit your answers below; changes save when you leave a field.
+        </p>
+      ) : (
+        <>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Follow-up questions
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-slate-600">
+            The analysis on the left has been updated with your answers below. Edit inline; changes save when you click away.
+          </p>
+        </>
+      )}
+      <ClarificationDemoQuickFill questions={questions} onApply={(next) => persist(next)} className="mb-4" />
+      <div className="space-y-3">
         {sections.length > 0
           ? sections.map((section, idx) => {
               const sectionQuestions = section.keys
@@ -222,12 +218,15 @@ function AnsweredQuestionsSidebar({
                 .filter((q): q is LensQuestion => q != null);
               if (sectionQuestions.length === 0) return null;
               return (
-                <div key={`${section.postureLabel}-${idx}`} className={idx > 0 ? "mt-6 space-y-4" : "space-y-4"}>
-                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                    {section.postureLabel}
-                  </h3>
+                <CollapsibleBlock
+                  key={`${section.postureLabel}-${idx}`}
+                  title={section.postureLabel}
+                  defaultOpen={idx === 0}
+                  className="border-slate-200 bg-white"
+                  bodyClassName="space-y-4 px-3 pb-4 pt-2"
+                >
                   {sectionQuestions.map((q) => renderOne(q))}
-                </div>
+                </CollapsibleBlock>
               );
             })
           : questions.map((q) => renderOne(q))}
@@ -286,7 +285,7 @@ function RunWithDifferentAIButton({
         onClick={() => setShowModal(true)}
         className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
       >
-        Run with different AI
+        Different AI
       </button>
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -307,7 +306,7 @@ function RunWithDifferentAIButton({
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
               >
                 {availableProviders.map((p) => (
-                  <option key={p} value={p}>{providerLabel(p)}</option>
+                  <option key={p} value={p}>{runProviderLabel(p)}</option>
                 ))}
               </select>
             </div>
@@ -334,7 +333,7 @@ function RunWithDifferentAIButton({
                     </svg>
                     Running…
                   </span>
-                ) : `Run with ${providerLabel(selectedProvider)}`}
+                ) : `Run with ${runProviderLabel(selectedProvider)}`}
               </button>
             </div>
           </div>
@@ -405,11 +404,35 @@ export function ChatContent() {
   /** All runs for this decision (for posture dropdown) */
   const [otherRuns, setOtherRuns] = useState<DecisionRunResult[]>([]);
   const [postureDropdownOpen, setPostureDropdownOpen] = useState(false);
+  const [researchDropdownOpen, setResearchDropdownOpen] = useState(false);
+  const [researchPanelFocusNavId, setResearchPanelFocusNavId] = useState<string | null>(null);
+  const [researchOutputOpen, setResearchOutputOpen] = useState(true);
+  const [synthesisOpen, setSynthesisOpen] = useState(true);
+  const chatRef = useRef<ResultChatHandle>(null);
+  const researchPanelRef = useRef<ResearchOutputPanelHandle>(null);
+  const [researchStarterTag, setResearchStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
+  const [chatLoading, setChatLoading] = useState(false);
+
+  const handleResearchNavHandled = useCallback(() => {
+    setResearchPanelFocusNavId(null);
+  }, []);
+
+  function scrollToResearchOutputPanel() {
+    document.getElementById("research-output-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  const navigateToResearchCompletion = useCallback((researchCompletionId: string) => {
+    setResearchOutputOpen(true);
+    setResearchPanelFocusNavId(researchCompletionId);
+    scrollToResearchOutputPanel();
+  }, []);
   const [showRerunModal, setShowRerunModal] = useState(false);
   const [rerunPosture, setRerunPosture] = useState<Posture>("explore");
   const [rerunLeaningDirection, setRerunLeaningDirection] = useState("");
   const [rerunSubmitting, setRerunSubmitting] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
+  /** When true, rerun posture with OpenAI + Anthropic + Gemini in parallel (same as intake "all"). */
+  const [rerunAllProviders, setRerunAllProviders] = useState(false);
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   // Variant state
   const [creatingVariant, setCreatingVariant] = useState(false);
@@ -479,6 +502,7 @@ export function ChatContent() {
       if (available[0]) setRerunPosture(available[0]);
       setRerunLeaningDirection("");
       setRerunError(null);
+      setRerunAllProviders(false);
     }
   }, [showRerunModal, result?.intake.posture, otherRuns]);
 
@@ -540,6 +564,15 @@ export function ChatContent() {
     }
   };
 
+  const researchCompletions = useMemo(
+    () => result?.research_completions ?? [],
+    [result?.research_completions]
+  );
+
+  useEffect(() => {
+    setResearchOutputOpen(true);
+  }, [result?.run_id]);
+
   if (missing) {
     return (
       <main className="min-h-screen bg-slate-50">
@@ -595,7 +628,7 @@ export function ChatContent() {
   const runsForDropdown = result
     ? runsForDropdownBase.map((r) => r.run_id === result.run_id ? result : r)
     : runsForDropdownBase;
-  const currentRunLabel = runLabel(result);
+  const currentRunLabel = runShortChromeLabel(result);
   const activeVariant = activeVariantId
     ? result.variants?.find((v) => v.variant_id === activeVariantId)
     : null;
@@ -617,7 +650,7 @@ export function ChatContent() {
   );
   const canSynthesize = samePostureSiblings.length >= 1 && hasAnalysis(result);
   const synthesisProviderRunIds: Record<string, string> = synthesis
-    ? Object.fromEntries(synthesis.providers.map((p, i) => [providerLabel(p), synthesis.run_ids[i]]))
+    ? Object.fromEntries(synthesis.providers.map((p, i) => [runProviderLabel(p), synthesis.run_ids[i]]))
     : {};
 
   async function handleFetchSynthesis(force = false) {
@@ -663,6 +696,7 @@ export function ChatContent() {
           run_id: result.run_id,
           posture: rerunPosture,
           ...(rerunPosture === "pressure_test" && { leaning_direction: rerunLeaningDirection.trim() }),
+          ...(rerunAllProviders ? { llm_provider: "all" } : {}),
         }),
       });
       const data = await res.json();
@@ -672,6 +706,13 @@ export function ChatContent() {
       }
       setShowRerunModal(false);
       setRerunLeaningDirection("");
+      setRerunAllProviders(false);
+      const multi = data as { runs?: DecisionRunResult[]; primary_run_id?: string };
+      if (multi.runs && multi.primary_run_id && typeof window !== "undefined") {
+        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(multi.runs[0]));
+        router.push(`/run/chat?run_id=${multi.primary_run_id}`);
+        return;
+      }
       router.push(`/run/chat?run_id=${(data as DecisionRunResult).run_id}`);
     } catch (err) {
       setRerunError(err instanceof Error ? err.message : "Something went wrong");
@@ -750,48 +791,161 @@ export function ChatContent() {
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
+            Decision analysis{" "}
+            <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
           </h1>
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Run switcher (posture + provider) */}
+            {/* Analyses switcher — same control pattern as Research (label + badges + ▾) */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setPostureDropdownOpen((o) => !o)}
-                className={`inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 ${statusTextColor(result.status)}`}
+                onClick={() => {
+                  setPostureDropdownOpen((o) => !o);
+                  setResearchDropdownOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
+                aria-label={`Analyses for this decision, ${runsForDropdown.length} total. Current: ${currentRunLabel}`}
               >
-                {currentRunLabel}
+                <span>Analyses</span>
+                <span className="rounded-full bg-sky-100 px-1.5 py-0 text-xs font-semibold tabular-nums text-sky-800">
+                  {runsForDropdown.length}
+                </span>
+                <span className="hidden sm:inline rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                  {runPostureLabel(result.intake.posture)}
+                </span>
+                <span className="hidden sm:inline rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                  {runProviderLabel(result.llm_provider)}
+                </span>
+                <span
+                  className={`hidden md:inline h-2 w-2 shrink-0 rounded-full ${
+                    result.status === "complete" || result.status === "pending_brief"
+                      ? "bg-emerald-500"
+                      : result.status === "awaiting_clarification" || result.status === "processing_clarification"
+                        ? "bg-amber-500"
+                        : "bg-slate-400"
+                  }`}
+                  title={result.status.replace(/_/g, " ")}
+                  aria-hidden
+                />
                 <span className="text-slate-400">▾</span>
               </button>
               {postureDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 min-w-[200px] rounded-md border border-slate-200 bg-white py-1 shadow-lg"
+                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
                     role="listbox"
                   >
+                    <li className="px-3 py-1.5 text-xs font-semibold leading-snug text-slate-600">
+                      {runHeadline(result)}
+                    </li>
                     {runsForDropdown.map((r) => (
                       <li key={r.run_id}>
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`block px-3 py-2 text-sm ${
-                            r.run_id === result.run_id ? "bg-sky-50 font-medium" : "hover:bg-slate-50"
-                          } ${
-                            r.status === "complete" || r.status === "pending_brief"
-                              ? "text-emerald-700"
-                              : r.status === "awaiting_clarification" || r.status === "processing_clarification"
-                              ? "text-amber-600"
-                              : "text-slate-700"
+                          className={`block px-3 py-2.5 text-left hover:bg-slate-50 ${
+                            r.run_id === result.run_id ? "bg-sky-50" : ""
                           }`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
-                          {runLabel(r)}
-                          {r.run_id === result.run_id && " (current)"}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+                              {runPostureLabel(r.intake.posture)}
+                            </span>
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                              {runProviderLabel(r.llm_provider)}
+                            </span>
+                            {r.run_id === result.run_id ? (
+                              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
+                                Current
+                              </span>
+                            ) : null}
+                          </div>
+                          <p
+                            className={`mt-1 text-xs ${
+                              r.status === "complete" || r.status === "pending_brief"
+                                ? "text-emerald-700"
+                                : r.status === "awaiting_clarification" || r.status === "processing_clarification"
+                                  ? "text-amber-600"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {r.status.replace(/_/g, " ")}
+                          </p>
                         </Link>
                       </li>
                     ))}
+                  </ul>
+                </>
+              )}
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setResearchDropdownOpen((o) => !o);
+                  setPostureDropdownOpen(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                aria-expanded={researchDropdownOpen}
+                aria-haspopup="listbox"
+              >
+                Research
+                {researchCompletions.length > 0 && (
+                  <span className="rounded-full bg-violet-100 px-1.5 py-0 text-xs font-semibold tabular-nums text-violet-800">
+                    {researchCompletions.length}
+                  </span>
+                )}
+                <span className="text-slate-400">▾</span>
+              </button>
+              {researchDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" aria-hidden onClick={() => setResearchDropdownOpen(false)} />
+                  <ul
+                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
+                    role="listbox"
+                  >
+                    {researchCompletions.length > 0 && (
+                      <>
+                        <li className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Completed
+                        </li>
+                        {researchCompletions.map((r) => {
+                          const { primary, secondary } = researchCompletionNavLines(r);
+                          return (
+                          <li key={r.research_id}>
+                            <button
+                              type="button"
+                              className="flex w-full flex-col items-start gap-0.5 px-3 py-2.5 text-left hover:bg-slate-50"
+                              onClick={() => {
+                                setResearchDropdownOpen(false);
+                                setResearchOutputOpen(true);
+                                setResearchPanelFocusNavId(r.research_id);
+                                scrollToResearchOutputPanel();
+                              }}
+                            >
+                              <span className="text-sm font-medium text-slate-800">{primary}</span>
+                              {secondary ? (
+                                <span className="text-xs text-slate-500">{secondary}</span>
+                              ) : null}
+                              <span className="text-xs text-slate-500">
+                                {new Date(r.completed_at).toLocaleString(undefined, {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })}
+                              </span>
+                            </button>
+                          </li>
+                          );
+                        })}
+                        <li className="my-1 border-t border-slate-100" aria-hidden />
+                      </>
+                    )}
+                    {researchCompletions.length === 0 && (
+                      <li className="px-3 py-2 text-sm text-slate-500">No completed research yet — use a starter in chat.</li>
+                    )}
                   </ul>
                 </>
               )}
@@ -801,7 +955,7 @@ export function ChatContent() {
               onClick={() => setShowRerunModal(true)}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
-              Run with different posture
+              Different posture
             </button>
             {availableOtherProviders.length > 0 && (
               <RunWithDifferentAIButton
@@ -843,7 +997,7 @@ export function ChatContent() {
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
             >
-              View single-page result
+              Decision Brief
             </Link>
             <Link
               href="/intake"
@@ -881,7 +1035,7 @@ export function ChatContent() {
                 >
                   {availablePostures.map((p) => (
                     <option key={p} value={p}>
-                      {postureLabel(p)}
+                      {runPostureLabel(p)}
                     </option>
                   ))}
                 </select>
@@ -901,6 +1055,23 @@ export function ChatContent() {
                     className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                   />
                 </div>
+              )}
+              {configuredProviders.length >= 2 && availablePostures.length > 0 && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={rerunAllProviders}
+                    onChange={(e) => setRerunAllProviders(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>
+                    <span className="font-medium">All providers (simultaneous)</span>
+                    <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                      Run OpenAI, Anthropic, and Google Gemini in parallel for this posture—same as on the intake form.
+                      You’ll land on the first run; switch others from the Analyses menu.
+                    </span>
+                  </span>
+                </label>
               )}
               {rerunError && <p className="text-sm text-red-600">{rerunError}</p>}
             </div>
@@ -926,7 +1097,7 @@ export function ChatContent() {
                     </svg>
                     Running…
                   </span>
-                ) : "Run analysis"}
+                ) : rerunAllProviders ? "Run all providers" : "Run analysis"}
               </button>
             </div>
           </div>
@@ -973,7 +1144,7 @@ export function ChatContent() {
         )}
 
         {/* Left: analysis only. Right: one chat-like section (clarification + open-ended chat). */}
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_440px]">
           <div className="min-w-0">
             {activeVariant ? (
               <ResultContent
@@ -990,6 +1161,30 @@ export function ChatContent() {
                   }
                 }}
                 onBriefChange={setCurrentBrief}
+                onExpandAll={() => {
+                  setResearchOutputOpen(true);
+                  setSynthesisOpen(true);
+                  researchPanelRef.current?.expandAll();
+                }}
+                onCollapseAll={() => {
+                  setResearchOutputOpen(false);
+                  setSynthesisOpen(false);
+                  researchPanelRef.current?.collapseAll();
+                }}
+                onJumpToResearch={() => {
+                  setResearchOutputOpen(true);
+                  scrollToResearchOutputPanel();
+                }}
+                onJumpToSynthesis={
+                  synthesis
+                    ? () => {
+                        setSynthesisOpen(true);
+                        setTimeout(() => {
+                          document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }, 50);
+                      }
+                    : undefined
+                }
               />
             ) : (
               <ResultContent
@@ -1001,19 +1196,64 @@ export function ChatContent() {
                   }
                 }}
                 onBriefChange={setCurrentBrief}
+                onExpandAll={() => {
+                  setResearchOutputOpen(true);
+                  setSynthesisOpen(true);
+                  researchPanelRef.current?.expandAll();
+                }}
+                onCollapseAll={() => {
+                  setResearchOutputOpen(false);
+                  setSynthesisOpen(false);
+                  researchPanelRef.current?.collapseAll();
+                }}
+                onJumpToResearch={() => {
+                  setResearchOutputOpen(true);
+                  scrollToResearchOutputPanel();
+                }}
+                onJumpToSynthesis={
+                  synthesis
+                    ? () => {
+                        setSynthesisOpen(true);
+                        setTimeout(() => {
+                          document.getElementById("synthesis-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }, 50);
+                      }
+                    : undefined
+                }
               />
             )}
 
+            <CollapsibleBlock
+              id="research-output-panel"
+              title="Research output"
+              subtitle={
+                researchCompletions.length === 0
+                  ? "Each research starter in chat adds a task below; headings and sections come from the model."
+                  : `${researchCompletions.length} task${researchCompletions.length === 1 ? "" : "s"} · headings and sections from the model`
+              }
+              className="mt-8 border-violet-200 bg-violet-50/40 shadow-sm"
+              open={researchOutputOpen}
+              onOpenChange={setResearchOutputOpen}
+              bodyClassName="space-y-3 px-4 py-4"
+            >
+              <ResearchOutputPanel
+                ref={researchPanelRef}
+                completions={researchCompletions}
+                focusNavId={researchPanelFocusNavId}
+                onFocusNavHandled={handleResearchNavHandled}
+              />
+            </CollapsibleBlock>
+
             {/* Inline cross-provider synthesis */}
             {synthesis && (
-              <div id="synthesis-section" className="mt-8 rounded-lg border border-violet-200 bg-white shadow-sm">
-                <div className="flex items-center justify-between border-b border-violet-100 px-5 py-4">
-                  <div>
-                    <h2 className="text-base font-semibold text-slate-900">Cross-provider comparison</h2>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {synthesis.providers.map((p) => providerLabel(p)).join(", ")} · {new Date(synthesis.generated_at).toLocaleString()}
-                    </p>
-                  </div>
+              <CollapsibleBlock
+                id="synthesis-section"
+                title="Cross-provider comparison"
+                subtitle={`${synthesis.providers.map((p) => runProviderLabel(p)).join(", ")} · ${new Date(synthesis.generated_at).toLocaleString()}`}
+                className="mt-8 border-violet-200 bg-white"
+                open={synthesisOpen}
+                onOpenChange={setSynthesisOpen}
+                headerEnd={
                   <button
                     type="button"
                     onClick={() => handleFetchSynthesis(true)}
@@ -1022,76 +1262,93 @@ export function ChatContent() {
                   >
                     Regenerate
                   </button>
-                </div>
-                <div className="px-5 py-5 space-y-5">
-                  {synthesis.has_drafts && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                      Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
-                    </div>
-                  )}
-                  <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
-                  {synthesis.consensus.length > 0 && (
-                    <SynthesisSection
-                      title="Consensus"
-                      subtitle="All (or nearly all) providers agree"
-                      points={synthesis.consensus}
-                      color="emerald"
-                      providerRunIds={synthesisProviderRunIds}
-                    />
-                  )}
-                  {synthesis.majority_view.length > 0 && (
-                    <SynthesisSection
-                      title="Majority view"
-                      subtitle="Most providers raised this — one didn't"
-                      points={synthesis.majority_view}
-                      color="sky"
-                      providerRunIds={synthesisProviderRunIds}
-                    />
-                  )}
-                  {synthesis.minority_opinions.length > 0 && (
-                    <SynthesisSection
-                      title="Minority opinions"
-                      subtitle="Only one provider raised this — worth a closer look"
-                      points={synthesis.minority_opinions}
-                      color="amber"
-                      providerRunIds={synthesisProviderRunIds}
-                    />
-                  )}
-                </div>
-              </div>
+                }
+                bodyClassName="space-y-5 px-5 py-5"
+              >
+                {synthesis.has_drafts && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Some analyses included here are pre-clarification drafts — the model&apos;s first pass before follow-up questions were answered. Consensus points that appear across both draft and final analyses carry stronger signal.
+                  </div>
+                )}
+                <p className="text-sm text-slate-700 leading-relaxed">{synthesis.overall_summary}</p>
+                {synthesis.consensus.length > 0 && (
+                  <SynthesisSection
+                    title="Consensus"
+                    subtitle="All (or nearly all) providers agree"
+                    points={synthesis.consensus}
+                    color="emerald"
+                    providerRunIds={synthesisProviderRunIds}
+                  />
+                )}
+                {synthesis.majority_view.length > 0 && (
+                  <SynthesisSection
+                    title="Majority view"
+                    subtitle="Most providers raised this — one didn't"
+                    points={synthesis.majority_view}
+                    color="sky"
+                    providerRunIds={synthesisProviderRunIds}
+                  />
+                )}
+                {synthesis.minority_opinions.length > 0 && (
+                  <SynthesisSection
+                    title="Minority opinions"
+                    subtitle="Only one provider raised this — worth a closer look"
+                    points={synthesis.minority_opinions}
+                    color="amber"
+                    providerRunIds={synthesisProviderRunIds}
+                  />
+                )}
+              </CollapsibleBlock>
             )}
           </div>
 
-          <aside className="min-w-0 lg:max-w-[380px]">
+          <aside id="discuss-and-clarify-panel" className="min-w-0 lg:max-w-[440px]">
             <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
               <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                 <h2 className="text-base font-semibold text-slate-800">Discuss & clarify</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Answer the follow-up questions below to refine the analysis. You can also use the chat at any time—including to ask about the questions themselves.
+                  If you have follow-up questions below, answer and submit them so this run can be recomputed with your details—the analysis on the left stays tied to your original intake until you do. If nothing is waiting for you, skip straight to chat. Use chat to question the analysis, go deeper on a topic, or ask about the follow-ups themselves.
                 </p>
               </div>
               <div className="p-4 space-y-6">
-                {hasPendingQuestions ? (
-                  <ClarificationForm
-                    result={result}
-                    onUpdatedResult={handleUpdatedResult}
-                    variant="sidebar"
-                    embedded
-                  />
-                ) : lastClarificationQuestions && lastClarificationAnswers ? (
-                  <AnsweredQuestionsSidebar
-                    questions={lastClarificationQuestions}
-                    answers={lastClarificationAnswers}
-                    sections={result.clarification_question_sections ?? []}
-                    embedded
-                    onSave={(newAnswers) => {
-                      setLastClarificationAnswers(newAnswers);
-                      if (lastClarificationQuestions?.length) {
-                        setStoredSnapshot(result.run_id, lastClarificationQuestions, newAnswers);
-                      }
-                    }}
-                  />
-                ) : null}
+                {(hasPendingQuestions || hasAnsweredSnapshot) && (
+                  <CollapsibleBlock
+                    id="sidebar-clarification"
+                    title="Follow-up questions"
+                    subtitle={
+                      hasPendingQuestions
+                        ? "Grouped by posture. Submit when done to refresh the analysis."
+                        : "Grouped by posture. Edit anytime; changes save when you leave a field."
+                    }
+                    defaultOpen={hasPendingQuestions}
+                    className="border-sky-200 bg-white"
+                    bodyClassName="px-3 py-4"
+                  >
+                    {hasPendingQuestions ? (
+                      <ClarificationForm
+                        result={result}
+                        onUpdatedResult={handleUpdatedResult}
+                        variant="sidebar"
+                        embedded
+                        hideOuterTitle
+                      />
+                    ) : (
+                      <AnsweredQuestionsSidebar
+                        questions={lastClarificationQuestions!}
+                        answers={lastClarificationAnswers!}
+                        sections={result.clarification_question_sections ?? []}
+                        embedded
+                        hideOuterTitle
+                        onSave={(newAnswers) => {
+                          setLastClarificationAnswers(newAnswers);
+                          if (lastClarificationQuestions?.length) {
+                            setStoredSnapshot(result.run_id, lastClarificationQuestions, newAnswers);
+                          }
+                        }}
+                      />
+                    )}
+                  </CollapsibleBlock>
+                )}
 
                 {/* Variant created success message */}
                 {variantCreated && (
@@ -1184,8 +1441,30 @@ export function ChatContent() {
                   </div>
                 )}
 
-                <div className={hasPendingQuestions || hasAnsweredSnapshot || variantCreated || runIsFinished ? "border-t border-slate-200 pt-4" : ""}>
+                <CollapsibleBlock
+                  id="sidebar-research-starters"
+                  title="Research starters"
+                  subtitle="Pre-fill the chat below; tagged replies also appear in Research output on the left."
+                  defaultOpen
+                  className="border-violet-200 bg-white"
+                  bodyClassName="px-3 py-4"
+                >
+                  <ResearchStarterDemos
+                    compact
+                    demoScenarioId={result.demo_scenario_id}
+                    activeStarter={researchStarterTag}
+                    onPick={(pick) => {
+                      setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                      chatRef.current?.prefillInput(pick.prompt);
+                    }}
+                    onClearTag={() => setResearchStarterTag(null)}
+                    disabled={chatLoading}
+                  />
+                </CollapsibleBlock>
+
+                <div className="border-t border-slate-200 pt-6">
                   <ResultChat
+                    ref={chatRef}
                     runId={result.run_id}
                     hideHeader
                     initialMessages={result.chat_messages}
@@ -1199,6 +1478,20 @@ export function ChatContent() {
                     variantId={activeVariantId ?? undefined}
                     decisionBrief={currentBrief ?? undefined}
                     synthesis={synthesis}
+                    researchStarterTag={researchStarterTag}
+                    onClearResearchStarterTag={() => setResearchStarterTag(null)}
+                    onLoadingChange={setChatLoading}
+                    onResearchCompletionsUpdated={(completions) => {
+                      setResult((prev) => {
+                        if (!prev) return prev;
+                        const next = { ...prev, research_completions: completions };
+                        if (typeof window !== "undefined") {
+                          sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
+                        }
+                        return next;
+                      });
+                    }}
+                    onNavigateToResearch={navigateToResearchCompletion}
                   />
                 </div>
               </div>
