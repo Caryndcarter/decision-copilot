@@ -51,7 +51,11 @@ const BRIEF_OUTPUT_SCHEMA = {
         type: "object",
         properties: {
           heading: { type: "string", description: "Section heading" },
-          content: { type: "string", description: "Section content (can use markdown)" },
+          content: {
+            type: "string",
+            description:
+              "Full section body as GitHub-flavored markdown (headings, lists, tables, bold); complete and not truncated",
+          },
         },
         required: ["heading", "content"],
         additionalProperties: false,
@@ -184,7 +188,9 @@ Output (all fields required; do not leave any array empty):
 IMPORTANT - Format customization requested (this is the ONLY type of extra section to add):
 ${formatInstruction}
 
-Add exactly ONE entry to "custom_sections" that matches the request above. Do NOT add any other sections: no timeline unless a timeline was requested, no cost breakdown unless cost was requested, no risk playbook unless that was requested. Only the section that matches the instruction above. Each entry must have "heading" and "content" (substantive text specific to this decision; use markdown for lists). Empty or placeholder content is not acceptable.`
+Add exactly ONE entry to "custom_sections" that matches the request above. Do NOT add any other sections: no timeline unless a timeline was requested, no cost breakdown unless cost was requested, no risk playbook unless that was requested. Only the section that matches the instruction above.
+
+For custom_sections[0].content you MUST use real GitHub-flavored markdown the UI will render: blank lines between blocks; ## and ### for subheadings; - or * for bullet lists; numbered lists for sequences; **bold** for emphasis; pipe tables (| col |) when comparing options; fenced \`\`\` only if a short code snippet is relevant. Write the full section—do not truncate mid-thought; the content field must be complete and substantive (several paragraphs and/or lists as appropriate). Empty or placeholder content is not acceptable.`
     : "";
 
   const systemPrompt = `${baseInstructions}${formatInstructionBlock}
@@ -369,7 +375,7 @@ async function runCustomSectionRepair(
   const messages: LLMMessage[] = [
     {
       role: "system",
-      content: `You add a single appendix section to a decision brief. The user asked for a specific format (timeline, cost view, comparison table, etc.). Respond with one heading and one content body. Content must cite specifics from the decision and lens analyses—risks, stakeholders, tradeoffs—not generic filler. Use markdown lists or short paragraphs; at least 120 words unless the request is trivial.`,
+      content: `You add a single appendix section to a decision brief. The user asked for a specific format (timeline, cost view, comparison table, etc.). Respond with one heading and one content body. Content must cite specifics from the decision and lens analyses—risks, stakeholders, tradeoffs—not generic filler. Write the full section in GitHub-flavored markdown (## subheadings, bullet/numbered lists, **bold**, tables when useful); at least 120 words unless the request is trivial. Do not truncate.`,
     },
     {
       role: "user",
@@ -398,7 +404,7 @@ Return structured heading and content for this one section only.`,
   const response = await getClient(provider).run(messages, {
     schema: CUSTOM_SECTION_REPAIR_SCHEMA as unknown as Record<string, unknown>,
     temperature: 0.4,
-    maxTokens: 2800,
+    maxTokens: 8192,
   });
 
   if (!response.parsed || typeof response.parsed !== "object") return null;
@@ -421,7 +427,8 @@ export async function runBriefSynthesis(
   const response = await getClient(provider).run(messages, {
     schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
     temperature: 0.5,
-    maxTokens: formatInstruction ? 4096 : 1024,
+    // Variant briefs pack a large JSON tool payload; raise ceiling so tool output is not cut off mid-field.
+    maxTokens: formatInstruction ? 8192 : 1024,
   });
 
   if (!response.parsed) {

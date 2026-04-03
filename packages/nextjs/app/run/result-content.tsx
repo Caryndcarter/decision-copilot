@@ -25,6 +25,7 @@ import {
   type ClarificationAnswerEditorHandle,
 } from "./tiptap-dynamic";
 import { CollapsibleBlock } from "./collapsible-block";
+import { ResearchMarkdown } from "./research-markdown";
 import { runHeadline } from "@/lib/run-display-name";
 
 function formatBriefDate(iso: string): string {
@@ -1320,7 +1321,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 {(result.decision_brief.custom_sections ?? briefDraft?.custom_sections)?.map((section, i) => (
                   <div key={i} className="mt-4 border-t border-sky-200 pt-4">
                     <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{section.heading}</h3>
-                    <div className="mt-2 text-slate-700 whitespace-pre-wrap">{section.content}</div>
+                    <div className="mt-2 min-w-0 text-slate-700">
+                      <ResearchMarkdown source={section.content} />
+                    </div>
                   </div>
                 ))}
               </>
