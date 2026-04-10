@@ -81,9 +81,17 @@ interface DeleteVariantRequest {
   variant_id: string;
 }
 
+/** Replace answers on the latest clarification round, then re-run lenses + brief (same as first clarification submit). */
+interface ReapplyClarificationRequest {
+  type: "reapply_clarification";
+  run_id: string;
+  clarification: Pick<Clarification, "answers">;
+}
+
 type RunRequest =
   | InitialRunRequest
   | ClarificationRequest
+  | ReapplyClarificationRequest
   | UpdateLensOutputsRequest
   | UpdateBriefRequest
   | RerunPostureRequest
@@ -121,6 +129,16 @@ function validateIntake(intake: InitialRunRequest["intake"]): string | null {
   }
   if (intake.posture === "pressure_test" && !intake.leaning_direction?.trim()) {
     return "leaning_direction is required when posture is pressure_test";
+  }
+  return null;
+}
+
+function validateReapplyClarificationRequest(req: ReapplyClarificationRequest): string | null {
+  if (!req.run_id?.trim()) {
+    return "run_id is required";
+  }
+  if (!req.clarification?.answers?.length) {
+    return "clarification.answers is required";
   }
   return null;
 }
@@ -282,6 +300,8 @@ export async function POST(request: NextRequest) {
       return handleIntake(body);
     } else if (body.type === "clarification") {
       return handleClarification(body);
+    } else if (body.type === "reapply_clarification") {
+      return handleReapplyClarification(body);
     } else if (body.type === "update_lens_outputs") {
       return handleUpdateLensOutputs(body);
     } else if (body.type === "update_brief") {
@@ -296,7 +316,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Invalid request type. Must be 'intake', 'clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', or 'delete_variant'",
+            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', or 'delete_variant'",
         },
         { status: 400 }
       );
@@ -398,6 +418,35 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
   return NextResponse.json(result);
 }
 
+/** Re-run all lenses and synthesize brief using current `existingRun.clarifications`. Mutates `existingRun`. */
+async function runLensesAndBriefFromClarifications(existingRun: DecisionRunResult): Promise<void> {
+  const provider = existingRun.llm_provider ?? "openai";
+  try {
+    console.log("[Clarification] Running lenses with provider:", provider);
+    const lens_outputs = await runLenses(existingRun.intake, existingRun.clarifications, provider);
+    console.log("[Clarification] Lenses complete, running brief synthesis");
+    const decision_brief = await synthesizeBrief(
+      existingRun.intake,
+      lens_outputs,
+      existingRun.clarifications,
+      provider
+    );
+    console.log("[Clarification] Brief synthesis complete");
+    const stableTitle = existingRun.decision_title?.trim();
+    const briefWithStableTitle =
+      stableTitle && decision_brief ? { ...decision_brief, title: stableTitle } : decision_brief;
+    existingRun.lens_outputs = lens_outputs;
+    existingRun.decision_brief = briefWithStableTitle;
+    existingRun.status = isStubBrief(briefWithStableTitle) ? "pending_brief" : "complete";
+    existingRun.clarification_needed = false;
+    existingRun.clarification_questions = existingRun.clarification_questions ?? [];
+    existingRun.clarification_question_sections = existingRun.clarification_question_sections ?? undefined;
+  } catch (err) {
+    console.error("[Clarification] Error during analysis:", err);
+    throw err;
+  }
+}
+
 async function handleClarification(req: ClarificationRequest): Promise<NextResponse> {
   const validationError = validateClarificationRequest(req);
   if (validationError) {
@@ -437,40 +486,57 @@ async function handleClarification(req: ClarificationRequest): Promise<NextRespo
   existingRun.clarifications.push(clarification);
   existingRun.status = "processing_clarification";
 
-  const provider = existingRun.llm_provider ?? "openai";
-
-  // Run full analysis with clarification (refined version)
-  let lens_outputs: LensOutput[];
-  let decision_brief: DecisionBrief;
-  try {
-    console.log("[Clarification] Running lenses with provider:", provider);
-    lens_outputs = await runLenses(existingRun.intake, existingRun.clarifications, provider);
-    console.log("[Clarification] Lenses complete, running brief synthesis");
-    decision_brief = await synthesizeBrief(
-      existingRun.intake,
-      lens_outputs,
-      existingRun.clarifications,
-      provider
-    );
-    console.log("[Clarification] Brief synthesis complete");
-  } catch (err) {
-    console.error("[Clarification] Error during analysis:", err);
-    throw err;
-  }
-
-  const stableTitle = existingRun.decision_title?.trim();
-  const briefWithStableTitle =
-    stableTitle && decision_brief ? { ...decision_brief, title: stableTitle } : decision_brief;
-
-  existingRun.lens_outputs = lens_outputs;
-  existingRun.decision_brief = briefWithStableTitle;
-  existingRun.status = isStubBrief(briefWithStableTitle) ? "pending_brief" : "complete";
-  existingRun.clarification_needed = false;
-  // Keep clarification_questions and clarification_question_sections so chat and rerun posture can use them
-  existingRun.clarification_questions = existingRun.clarification_questions ?? [];
-  existingRun.clarification_question_sections = existingRun.clarification_question_sections ?? undefined;
+  await runLensesAndBriefFromClarifications(existingRun);
 
   await replaceRun(req.run_id, existingRun);
+
+  return NextResponse.json(existingRun);
+}
+
+async function handleReapplyClarification(req: ReapplyClarificationRequest): Promise<NextResponse> {
+  const validationError = validateReapplyClarificationRequest(req);
+  if (validationError) {
+    return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  const existingRun = await getRun(req.run_id.trim());
+  if (!existingRun) {
+    return NextResponse.json(
+      { error: "Run not found. Please start a new decision." },
+      { status: 404 }
+    );
+  }
+
+  if (existingRun.clarifications.length === 0) {
+    return NextResponse.json(
+      { error: "This run has no clarification answers to update. Submit follow-up questions first." },
+      { status: 400 }
+    );
+  }
+
+  if (existingRun.status !== "complete" && existingRun.status !== "pending_brief") {
+    return NextResponse.json(
+      {
+        error: `Regenerate is only available after the first clarification pass (current status: ${existingRun.status}).`,
+      },
+      { status: 400 }
+    );
+  }
+
+  const lastIdx = existingRun.clarifications.length - 1;
+  const last = existingRun.clarifications[lastIdx];
+  existingRun.clarifications = [
+    ...existingRun.clarifications.slice(0, lastIdx),
+    {
+      ...last,
+      answers: req.clarification.answers,
+    },
+  ];
+  existingRun.status = "processing_clarification";
+
+  await runLensesAndBriefFromClarifications(existingRun);
+
+  await replaceRun(req.run_id.trim(), existingRun);
 
   return NextResponse.json(existingRun);
 }

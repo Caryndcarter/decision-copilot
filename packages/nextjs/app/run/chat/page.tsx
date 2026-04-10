@@ -20,7 +20,12 @@ import {
   resolveSynthesisProviderRunId,
 } from "@/lib/run-display-name";
 import { scrollToAnalysisVersion } from "@/lib/run-analysis-scroll";
-import { ClarificationForm, ClarificationDemoQuickFill } from "../clarification-form";
+import {
+  ClarificationForm,
+  ClarificationDemoQuickFill,
+  buildClarificationAnswersForSubmit,
+  CLARIFICATION_REGENERATION_STEPS,
+} from "../clarification-form";
 import { ClarificationAnswerEditor } from "../tiptap-dynamic";
 import { AlertModal, ConfirmModal } from "../confirm-modal";
 
@@ -206,7 +211,9 @@ function AnsweredQuestionsSidebar({
     <div className={wrapperClass}>
       {hideOuterTitle ? (
         <p className="mb-4 text-sm text-slate-600">
-          Edit your answers below; changes save when you leave a field.
+          Edit your answers below; changes save when you leave a field. Use{" "}
+          <span className="font-medium text-slate-700">Regenerate analysis &amp; brief</span> below when you want
+          the lenses and decision brief on the left to reflect your edits.
         </p>
       ) : (
         <>
@@ -424,6 +431,9 @@ export function ChatContent() {
   const [researchStarterTag, setResearchStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
   const [variantStarterTag, setVariantStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
+  const [reapplyClarificationSubmitting, setReapplyClarificationSubmitting] = useState(false);
+  const [reapplyClarificationStep, setReapplyClarificationStep] = useState(0);
+  const [reapplyClarificationError, setReapplyClarificationError] = useState<string | null>(null);
 
   const handleResearchNavHandled = useCallback(() => {
     setResearchPanelFocusNavId(null);
@@ -535,6 +545,8 @@ export function ChatContent() {
     setRequestedSuggestion(null);
     setRequestingSuggestion(false);
     setCreatingVariant(false);
+    setReapplyClarificationError(null);
+    setReapplyClarificationSubmitting(false);
   }, [result?.run_id]);
 
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
@@ -589,6 +601,53 @@ export function ChatContent() {
       sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(updated));
     }
   };
+
+  useEffect(() => {
+    if (!reapplyClarificationSubmitting) return;
+    const interval = setInterval(() => {
+      setReapplyClarificationStep((prev) => (prev + 1) % CLARIFICATION_REGENERATION_STEPS.length);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [reapplyClarificationSubmitting]);
+
+  async function handleReapplyClarificationFromEdits() {
+    if (!result?.run_id || !lastClarificationQuestions?.length || !lastClarificationAnswers) return;
+    setReapplyClarificationError(null);
+    setReapplyClarificationStep(0);
+    setReapplyClarificationSubmitting(true);
+    try {
+      const answers = buildClarificationAnswersForSubmit(lastClarificationQuestions, lastClarificationAnswers);
+      const res = await fetch("/api/decision/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "reapply_clarification",
+          run_id: result.run_id,
+          clarification: { answers },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setReapplyClarificationError(data.error || `Request failed (${res.status})`);
+        return;
+      }
+      const updated = data as DecisionRunResult;
+      handleUpdatedResult(updated);
+      const last = updated.clarifications?.[updated.clarifications.length - 1];
+      if (last?.answers?.length && lastClarificationQuestions.length) {
+        const map: ClarificationAnswersMap = {};
+        for (const a of last.answers) {
+          map[`${a.lens}-${a.question_id}`] = a.answer as string | number | boolean;
+        }
+        setLastClarificationAnswers(map);
+        setStoredSnapshot(updated.run_id, lastClarificationQuestions, map);
+      }
+    } catch (e) {
+      setReapplyClarificationError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setReapplyClarificationSubmitting(false);
+    }
+  }
 
   const researchCompletions = useMemo(
     () => result?.research_completions ?? [],
@@ -1429,7 +1488,7 @@ export function ChatContent() {
                     subtitle={
                       hasPendingQuestions
                         ? "Grouped by posture. Submit when done to refresh the analysis."
-                        : "Grouped by posture. Edit anytime; changes save when you leave a field."
+                        : "Grouped by posture. Edit anytime; use Regenerate when you want lenses and the brief updated."
                     }
                     defaultOpen={hasPendingQuestions}
                     className="border-sky-200 bg-white"
@@ -1444,19 +1503,56 @@ export function ChatContent() {
                         hideOuterTitle
                       />
                     ) : (
-                      <AnsweredQuestionsSidebar
-                        questions={lastClarificationQuestions!}
-                        answers={lastClarificationAnswers!}
-                        sections={result.clarification_question_sections ?? []}
-                        embedded
-                        hideOuterTitle
-                        onSave={(newAnswers) => {
-                          setLastClarificationAnswers(newAnswers);
-                          if (lastClarificationQuestions?.length) {
-                            setStoredSnapshot(result.run_id, lastClarificationQuestions, newAnswers);
-                          }
-                        }}
-                      />
+                      <>
+                        <AnsweredQuestionsSidebar
+                          questions={lastClarificationQuestions!}
+                          answers={lastClarificationAnswers!}
+                          sections={result.clarification_question_sections ?? []}
+                          embedded
+                          hideOuterTitle
+                          onSave={(newAnswers) => {
+                            setLastClarificationAnswers(newAnswers);
+                            if (lastClarificationQuestions?.length) {
+                              setStoredSnapshot(result.run_id, lastClarificationQuestions, newAnswers);
+                            }
+                          }}
+                        />
+                        {(result.status === "complete" || result.status === "pending_brief") && (
+                          <div className="mt-4 border-t border-slate-200 pt-4">
+                            {reapplyClarificationError ? (
+                              <p className="mb-2 text-sm text-red-600">{reapplyClarificationError}</p>
+                            ) : null}
+                            {reapplyClarificationSubmitting ? (
+                              <div className="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+                                <p className="font-medium">
+                                  {CLARIFICATION_REGENERATION_STEPS[
+                                    reapplyClarificationStep % CLARIFICATION_REGENERATION_STEPS.length
+                                  ]}
+                                </p>
+                                <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
+                              </div>
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={reapplyClarificationSubmitting}
+                              onClick={() => void handleReapplyClarificationFromEdits()}
+                              className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+                            >
+                              {reapplyClarificationSubmitting ? (
+                                <>
+                                  <span
+                                    className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
+                                    aria-hidden
+                                  />
+                                  Regenerating…
+                                </>
+                              ) : (
+                                "Regenerate analysis & brief from answers above"
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </CollapsibleBlock>
                 )}

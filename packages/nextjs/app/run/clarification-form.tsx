@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import type { DecisionRunResult, LensQuestion } from "@/types/decision";
+import type { ClarificationAnswer, DecisionRunResult, LensQuestion } from "@/types/decision";
 
 type ClarificationAnswers = Record<string, string | number | boolean>;
 
@@ -9,7 +9,35 @@ function questionKey(q: { lens: string; question_id: string }) {
   return `${q.lens}-${q.question_id}`;
 }
 
-const CLARIFICATION_SUBMITTING_STEPS = [
+/** Build API payload for clarification submit / reapply (same shape as initial clarification POST). */
+export function buildClarificationAnswersForSubmit(
+  questions: LensQuestion[],
+  clarificationAnswers: ClarificationAnswersMap
+): ClarificationAnswer[] {
+  return questions.map((q: LensQuestion) => {
+    const raw = clarificationAnswers[questionKey(q)];
+    let answer: string | number | boolean;
+    if (q.answer_type === "boolean") {
+      if (raw === "unknown" || raw === null || raw === undefined) {
+        answer = "unknown";
+      } else {
+        answer = raw === true || raw === "true" || raw === "yes";
+      }
+    } else if (q.answer_type === "numeric" || q.answer_type === "percentage") {
+      answer = typeof raw === "number" ? raw : Number(raw) ?? 0;
+    } else {
+      answer = typeof raw === "string" ? raw : String(raw ?? "");
+    }
+    return {
+      question_id: q.question_id,
+      lens: q.lens,
+      answer,
+      answer_type: q.answer_type,
+    };
+  });
+}
+
+export const CLARIFICATION_REGENERATION_STEPS = [
   "Updating risk analysis…",
   "Updating reversibility…",
   "Updating stakeholder impact…",
@@ -163,7 +191,7 @@ export function ClarificationForm({
   useEffect(() => {
     if (!submitting) return;
     const interval = setInterval(() => {
-      setSubmittingStep((prev) => (prev + 1) % CLARIFICATION_SUBMITTING_STEPS.length);
+      setSubmittingStep((prev) => (prev + 1) % CLARIFICATION_REGENERATION_STEPS.length);
     }, 3000);
     return () => clearInterval(interval);
   }, [submitting]);
@@ -174,27 +202,7 @@ export function ClarificationForm({
     setSubmittingStep(0);
     setSubmitting(true);
     try {
-      const answers = questions.map((q: LensQuestion) => {
-        const raw = clarificationAnswers[questionKey(q)];
-        let answer: string | number | boolean;
-        if (q.answer_type === "boolean") {
-          if (raw === "unknown" || raw === null || raw === undefined) {
-            answer = "unknown";
-          } else {
-            answer = raw === true || raw === "true" || raw === "yes";
-          }
-        } else if (q.answer_type === "numeric" || q.answer_type === "percentage") {
-          answer = typeof raw === "number" ? raw : Number(raw) ?? 0;
-        } else {
-          answer = typeof raw === "string" ? raw : String(raw ?? "");
-        }
-        return {
-          question_id: q.question_id,
-          lens: q.lens,
-          answer,
-          answer_type: q.answer_type,
-        };
-      });
+      const answers = buildClarificationAnswersForSubmit(questions, clarificationAnswers);
       const res = await fetch("/api/decision/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -372,7 +380,7 @@ export function ClarificationForm({
         {error && <p className="text-sm text-red-600">{error}</p>}
         {submitting && (
           <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
-            <p className="font-medium">{CLARIFICATION_SUBMITTING_STEPS[submittingStep]}</p>
+            <p className="font-medium">{CLARIFICATION_REGENERATION_STEPS[submittingStep]}</p>
             <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
           </div>
         )}
@@ -387,7 +395,7 @@ export function ClarificationForm({
                 className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
                 aria-hidden
               />
-              {CLARIFICATION_SUBMITTING_STEPS[submittingStep]}
+              {CLARIFICATION_REGENERATION_STEPS[submittingStep]}
             </>
           ) : (
             "Submit answers & refresh analysis"
