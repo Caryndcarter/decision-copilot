@@ -80,6 +80,63 @@ const DEMO_SCENARIOS = [
     unknowns:
       "Hidden complexity in replicating Vercel's build pipeline. Whether Lambda@Edge cold starts will hurt performance. True ongoing maintenance burden for ECS (patching, scaling configs, debugging). If the cost projections account for CloudFront bandwidth costs accurately. How we'd handle preview deployments for PRs (Vercel does this automatically). Rollback strategy if a deploy goes bad. Who's on-call when infrastructure breaks at 3am. Whether the $4k/month savings is offset by slower developer velocity.",
   },
+  {
+    id: "gen-ai-product-compliance",
+    label: "Gen-AI features + compliance",
+    situation:
+      "We're a B2B analytics SaaS (~200 employees, US HQ) shipping assistant-style features: summarization over customer-uploaded reports, suggested chart titles, and optional 'ask your data' Q&A. Sales is hearing that enterprise RFPs now ask about AI governance, training data, and EU compliance. Legal is nervous; security wants everything on our VPC with no third-party inference if possible; product wants to ship in one quarter using a hosted model API to move fast.",
+    constraints:
+      "We sell to US mid-market and a growing EU segment (Germany and France first). Two anchor customers are in regulated industries (healthcare and financial services) but we are not their processor for clinical or core banking data—still, their security reviews are brutal. No dedicated AI governance hire yet. Engineering capacity is one senior ML engineer and two backend engineers part-time.",
+    posture: "surface_risks" as const,
+    leaning_direction: "",
+    knowns_assumptions:
+      "Current product is SOC 2 Type II. We assume most EU customers can accept standard DPA + SCCs. We believe we can add opt-out of model improvement/training in vendor contracts. I assume 'EU AI Act' obligations depend heavily on how we classify the system (high-risk or not) and I'm not sure we've done that analysis rigorously.",
+    unknowns:
+      "Whether our use cases count as high-risk under the EU AI Act or UK/EU national implementations. What large-enterprise RFPs actually require vs what is negotiable. If on-prem or VPC-only inference is feasible on our timeline and budget. How much we must disclose about prompts, logging, and retention. Whether we need human-in-the-loop for certain workflows. Cross-border transfer implications if we use US-hosted APIs. What breaks if a customer demands zero subprocessors for AI.",
+  },
+  {
+    id: "healthcare-pe-acquisition",
+    label: "Hospital PE / second-site deal",
+    situation:
+      "Our PE-backed regional health system (3 hospitals, unionized nursing at two sites) is evaluating acquiring a fourth hospital in an adjacent county. The target is financially distressed but has the only cath lab and Level II trauma within 40 miles, so strategically attractive. Local politicians and a community advocacy group have already signaled concern about 'corporate medicine' and service cuts. The target's medical staff is split: some want stability, others distrust private equity.",
+    constraints:
+      "Outside antitrust counsel says the deal might draw FTC/DOJ attention depending on how we define the service area. State AG has been vocal on healthcare consolidation. We need a financing path within 9 months. Integration playbook from our last acquisition was messy—union contracts and EHR cutover overran costs. Board wants a clear narrative for the community and for regulators.",
+    posture: "pressure_test" as const,
+    leaning_direction:
+      "Proceed with acquisition if we can secure labor agreements that avoid strike risk during integration and a credible regulatory/stakeholder path; otherwise walk or restructure as a partnership instead of outright purchase",
+    knowns_assumptions:
+      "We assume the target's quality metrics are fixable with our standard ops playbook. We believe we can retain key physicians with retention packages. I assume a partnership or JV is legally simpler politically than a full buy, but I'm not sure that's true for lenders or for pension obligations.",
+    unknowns:
+      "True post-close capital needs and hidden liabilities (pensions, malpractice tail, IT debt). Whether regulators will require divestitures or behavioral remedies. How hard unions will fight and what precedents say about timing. If the community campaign could block certificate-of-need or other approvals. Whether our clinical leadership will support the deal publicly. If 'partnership instead of purchase' is realistic with the seller and creditors.",
+  },
+  {
+    id: "hybrid-office-lease",
+    label: "Hybrid policy + lease crunch",
+    situation:
+      "We're ~140 people across product, engineering, GTM, and corporate. Our downtown lease ends in 7 months; current space fits ~90 desks and we use hoteling, but attendance is all over the place—sales and CS want more in-person for customers, engineers are vocal about remote-first, and new hires are in four states we didn't have before COVID. Leadership keeps saying 'hybrid' without a consistent definition. Finance is pushing to cut square footage to save ~$400k/year.",
+    constraints:
+      "Must decide on renewal vs sublease vs smaller office vs flex space in the next 90 days to avoid holdover penalties. Hiring plan adds ~25 heads next year, mostly eng and design, distributed. We have no formal relocation policy; some managers are enforcing 'three days in office' informally, others aren't. IT says security for fully remote is fine; HR worries about equity and promotion visibility.",
+    posture: "generate_alternatives" as const,
+    leaning_direction: "",
+    knowns_assumptions:
+      "Engagement survey shows satisfaction is mixed—remote folks love flexibility, junior staff feel disconnected. I assume we won't mandate five days in office without losing senior engineers. We think the landlord will negotiate if we commit early.",
+    unknowns:
+      "Actual utilization of space by team and by week—we have badge data but it's noisy. Whether 'core collaboration days' would help or backfire. Legal exposure if policies differ by manager. Cost of flex providers vs traditional lease in our market. How relocation stipends would affect budget. What competitors we lose candidates to and why. Whether we need registered business addresses in each state for compliance.",
+  },
+  {
+    id: "legacy-core-modernization",
+    label: "Core banking modernization",
+    situation:
+      "We're a regional bank (~$18B assets) on a 20-year-old core with heavy customization. Mobile and digital teams want real-time balances, better product bundling, and faster feature shipping; core batch windows and rigid APIs are the bottleneck. The board approved a 'strategic modernization' budget but not a specific vendor or greenfield vs incremental approach. Two large vendors are courting us with different models: rip-and-replace over 3+ years vs incremental 'sidecar' services with phased migration.",
+    constraints:
+      "Regulators expect a credible program plan, testing evidence, and rollback—we've been told informally that a big-bang weekend cutover would face scrutiny. Internal IT is stretched; we'd need SI partners. Cyber and fraud teams worry about expanded attack surface. CFO wants predictable opex and clear break-even vs status quo within five years.",
+    posture: "surface_risks" as const,
+    leaning_direction: "",
+    knowns_assumptions:
+      "We assume some degree of vendor lock-in is inevitable. We believe our risk and audit teams can absorb additional control work if the roadmap is phased. I assume cloud for non-core workloads is acceptable to regulators if we document resilience—I'm less sure about core ledger in cloud within three years.",
+    unknowns:
+      "Which vendor references are comparable to our size and charter complexity. Hidden integration cost with mortgage, treasury, and card systems. True regulatory posture on cloud core vs on-prem in our district. Whether incremental approaches actually reduce risk or just spread it over longer timelines. Talent market for mainframe and core skills during transition. What we'd do if a phase fails mid-program—contractual exits, data repatriation, customer communication.",
+  },
 ] as const;
 
 type ProviderValue = (typeof LLM_PROVIDERS)[number]["value"];

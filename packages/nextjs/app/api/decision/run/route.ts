@@ -32,7 +32,7 @@ interface InitialRunRequest {
   intake: Omit<DecisionIntake, "decision_id"> & { decision_id?: string };
   /** LLM provider for this run (default: openai). Use "all" to run all configured providers simultaneously. */
   llm_provider?: LLMProviderName | "all";
-  /** When set, must match a known intake demo scenario id (slack-to-teams, vp-sales-underperforming, vercel-to-aws). */
+  /** When set, must match a known intake demo scenario id (see `DEMO_SCENARIO_IDS` in types/decision). */
   demo_scenario_id?: string;
 }
 

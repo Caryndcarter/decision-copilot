@@ -11,6 +11,10 @@ const DEMO_SCENARIO_HEADLINES: Record<DemoScenarioId, string> = {
   "slack-to-teams": "Slack → Teams migration (demo)",
   "vp-sales-underperforming": "Underperforming VP Sales (demo)",
   "vercel-to-aws": "Vercel to AWS (demo)",
+  "gen-ai-product-compliance": "Gen-AI product & compliance (demo)",
+  "healthcare-pe-acquisition": "Healthcare PE / acquisition (demo)",
+  "hybrid-office-lease": "Hybrid office & lease (demo)",
+  "legacy-core-modernization": "Legacy core modernization (demo)",
 };
 
 /** Readable posture (matches existing UI copy). */

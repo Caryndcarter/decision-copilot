@@ -30,7 +30,15 @@ export type DecisionRunStatus =
 export type LLMProviderName = "openai" | "anthropic" | "gemini";
 
 /** Intake demo buttons on `/intake`; stored on the run for UI such as chat research starters. */
-export const DEMO_SCENARIO_IDS = ["slack-to-teams", "vp-sales-underperforming", "vercel-to-aws"] as const;
+export const DEMO_SCENARIO_IDS = [
+  "slack-to-teams",
+  "vp-sales-underperforming",
+  "vercel-to-aws",
+  "gen-ai-product-compliance",
+  "healthcare-pe-acquisition",
+  "hybrid-office-lease",
+  "legacy-core-modernization",
+] as const;
 export type DemoScenarioId = (typeof DEMO_SCENARIO_IDS)[number];
 
 export function parseDemoScenarioId(value: unknown): DemoScenarioId | undefined {
