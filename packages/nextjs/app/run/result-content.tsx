@@ -496,9 +496,17 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     }));
   }, [variantId, result.decision_brief]);
 
+  useEffect(() => {
+    if (variantId) setBriefTab("standard");
+  }, [variantId]);
+
   const [editError, setEditError] = useState<string | null>(null);
   const [briefSaving, setBriefSaving] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);
+  /** Standard brief vs integrated brief (research + all variants) */
+  const [briefTab, setBriefTab] = useState<"standard" | "comprehensive">("standard");
+  const [comprehensiveGenerating, setComprehensiveGenerating] = useState(false);
+  const [comprehensiveError, setComprehensiveError] = useState<string | null>(null);
   const [briefDraft, setBriefDraft] = useState<DecisionBrief | null>(null);
   const briefDraftRef = useRef<DecisionBrief | null>(null);
   briefDraftRef.current = briefDraft;
@@ -670,6 +678,29 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     }
   }
 
+  async function generateComprehensiveBrief() {
+    if (!onRunUpdate) return;
+    setComprehensiveError(null);
+    setComprehensiveGenerating(true);
+    try {
+      const res = await fetch("/api/decision/run/comprehensive-brief", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: result.run_id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setComprehensiveError(data.error || `Request failed (${res.status})`);
+        return;
+      }
+      onRunUpdate(data as DecisionRunResult);
+    } catch (err) {
+      setComprehensiveError(err instanceof Error ? err.message : "Request failed");
+    } finally {
+      setComprehensiveGenerating(false);
+    }
+  }
+
   const isStubBrief =
     result.decision_brief &&
     result.decision_brief.summary === "Pending implementation" &&
@@ -677,12 +708,29 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     !result.decision_brief.key_considerations?.length &&
     !result.decision_brief.next_steps?.length;
 
+  const hasMergeSources =
+    (result.research_completions?.length ?? 0) > 0 || (result.variants?.length ?? 0) > 0;
+  const showIntegratedBriefToggle =
+    !variantId &&
+    Boolean(result.decision_brief) &&
+    !isStubBrief &&
+    (hasMergeSources || Boolean(result.decision_brief_comprehensive));
+
+  useEffect(() => {
+    if (!showIntegratedBriefToggle && briefTab === "comprehensive") {
+      setBriefTab("standard");
+    }
+  }, [showIntegratedBriefToggle, briefTab]);
+
   const variantCustomSections =
     canEdit && briefDraft ? briefDraft.custom_sections ?? [] : result.decision_brief?.custom_sections ?? [];
   const hasVariantSections = variantCustomSections.length > 0;
 
   /** Sticky banner above Context: brief title (or draft), else first-pass `decision_title`, else headline. */
   const stickyBriefBannerTitle = useMemo(() => {
+    if (briefTab === "comprehensive" && result.decision_brief_comprehensive?.title?.trim()) {
+      return result.decision_brief_comprehensive.title.trim();
+    }
     const fromBrief = (briefDraft?.title ?? result.decision_brief?.title)?.trim() ?? "";
     const fromStored = result.decision_title?.trim() ?? "";
     let raw = fromBrief;
@@ -693,7 +741,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
       return runHeadline(result);
     }
     return raw;
-  }, [briefDraft?.title, result, isStubBrief]);
+  }, [briefDraft?.title, briefTab, result, isStubBrief]);
 
   function persistBrief() {
     if (!briefDraft || !result.decision_brief) return;
@@ -760,6 +808,16 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
         <p className="mt-2 text-slate-800">
           <span className="font-medium">Constraints:</span> {result.intake.constraints}
         </p>
+        {result.intake.knowns_assumptions?.trim() ? (
+          <p className="mt-2 whitespace-pre-wrap text-slate-800">
+            <span className="font-medium">What I know / am assuming:</span> {result.intake.knowns_assumptions}
+          </p>
+        ) : null}
+        {result.intake.unknowns?.trim() ? (
+          <p className="mt-2 whitespace-pre-wrap text-slate-800">
+            <span className="font-medium">What I don’t know:</span> {result.intake.unknowns}
+          </p>
+        ) : null}
         <p className="mt-2 text-slate-600">
           <span className="font-medium">Posture:</span> {postureLabel(result.intake.posture)}
           {result.intake.leaning_direction && ` · Leaning toward: ${result.intake.leaning_direction}`}
@@ -1204,9 +1262,13 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           id="rc-brief"
           title="Decision brief and recommendations"
           subtitle={
-            result.decision_brief.generated_at
-              ? `Generated ${formatBriefDate(result.decision_brief.generated_at)}`
-              : undefined
+            briefTab === "comprehensive" && result.decision_brief_comprehensive?.generated_at
+              ? `Integrated · ${formatBriefDate(result.decision_brief_comprehensive.generated_at)}`
+              : result.decision_brief.generated_at
+                ? showIntegratedBriefToggle
+                  ? `Standard · ${formatBriefDate(result.decision_brief.generated_at)}`
+                  : `Generated ${formatBriefDate(result.decision_brief.generated_at)}`
+                : undefined
           }
           badge={
             analysisChanges.brief ? (
@@ -1219,139 +1281,297 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           open={openSections.brief}
           onOpenChange={(v) => toggleSection("brief", v)}
         >
-          <div className="min-w-0">
-            {canEdit && !isStubBrief && briefDraft ? (
-              <ClarificationAnswerEditor
-                ref={titleRef}
-                editorKey="brief.title"
-                value={briefDraft.title || "Decision brief"}
-                onChange={(v) => {
-                  setBriefDraft((b) => (b ? { ...b, title: v || "Decision brief" } : null));
-                  persistBrief();
-                }}
-                variant="inline"
-                className="text-lg font-semibold text-slate-900"
-              />
-            ) : (
-              <h2 className="text-lg font-semibold text-slate-900">
-                {result.decision_brief.title || "Decision brief"}
-              </h2>
-            )}
-          </div>
-          <div className="mt-3">
-            {isStubBrief ? (
-              <p className="text-slate-500 italic">
-                Brief synthesis not yet implemented. Your answers were used to re-run the lenses above; a
-                summarized recommendation will appear here once synthesis is added.
-              </p>
-            ) : canEdit && briefDraft ? (
+          {showIntegratedBriefToggle && (
+            <div className="mb-4 flex flex-col gap-2 border-b border-sky-200/80 pb-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Brief view</span>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setBriefTab("standard")}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                      briefTab === "standard"
+                        ? "bg-sky-600 text-white"
+                        : "text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Standard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBriefTab("comprehensive")}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                      briefTab === "comprehensive"
+                        ? "bg-sky-600 text-white"
+                        : "text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Research &amp; variants
+                  </button>
+                </div>
+                {briefTab === "comprehensive" && hasMergeSources && onRunUpdate ? (
+                  <button
+                    type="button"
+                    onClick={() => void generateComprehensiveBrief()}
+                    disabled={comprehensiveGenerating}
+                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {comprehensiveGenerating
+                      ? "Working…"
+                      : result.decision_brief_comprehensive
+                        ? "Refresh integrated"
+                        : "Generate integrated"}
+                  </button>
+                ) : null}
+              </div>
+              {briefTab === "comprehensive" && (
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Integrated brief merges the base lens analysis with all research tasks and every saved analysis
+                  version on this run. It is read-only; chat and edits still use the standard brief unless you
+                  change that later.
+                </p>
+              )}
+              {comprehensiveError ? (
+                <p className="text-sm text-red-600">{comprehensiveError}</p>
+              ) : null}
+            </div>
+          )}
+
+          {briefTab === "comprehensive" ? (
+            result.decision_brief_comprehensive ? (
               <>
-                <div className="mt-3">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Summary</h2>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    {result.decision_brief_comprehensive.title || "Decision brief"}
+                  </h2>
+                </div>
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Summary</h3>
+                    <div className="mt-2 text-slate-800">
+                      <ResearchMarkdown source={result.decision_brief_comprehensive.summary ?? ""} />
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Recommendation</h3>
+                    <div className="mt-2 text-slate-800">
+                      <ResearchMarkdown
+                        source={
+                          result.decision_brief_comprehensive.recommendation?.includes("\n")
+                            ? result.decision_brief_comprehensive.recommendation
+                                .split("\n")
+                                .slice(1)
+                                .join("\n") || result.decision_brief_comprehensive.recommendation
+                            : (result.decision_brief_comprehensive.recommendation ?? "")
+                        }
+                      />
+                    </div>
+                  </div>
+                  {result.decision_brief_comprehensive.key_considerations &&
+                    result.decision_brief_comprehensive.key_considerations.length > 0 && (
+                      <div>
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                          Key considerations
+                        </h3>
+                        <ul className="mt-2 list-inside list-disc text-slate-700">
+                          {result.decision_brief_comprehensive.key_considerations.map((k, i) => (
+                            <li key={i}>
+                              <ResearchMarkdownInline source={k} />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  {result.decision_brief_comprehensive.next_steps &&
+                    result.decision_brief_comprehensive.next_steps.length > 0 && (
+                      <div>
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Next steps</h3>
+                        <ul className="mt-2 list-inside list-disc text-slate-700">
+                          {result.decision_brief_comprehensive.next_steps.map((n, i) => (
+                            <li key={i}>
+                              <ResearchMarkdownInline source={n} />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  {result.decision_brief_comprehensive.custom_sections &&
+                    result.decision_brief_comprehensive.custom_sections.length > 0 && (
+                      <div className="mt-4 space-y-3 border-t border-sky-200/80 pt-4">
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                          Additional sections
+                        </h3>
+                        {result.decision_brief_comprehensive.custom_sections.map((section, i) => (
+                          <div
+                            key={i}
+                            className="rounded-lg border border-sky-200/80 bg-white/90 p-4 shadow-sm"
+                          >
+                            <h4 className="text-sm font-semibold text-slate-700">
+                              {section.heading?.trim() ? (
+                                <ResearchMarkdownInline source={section.heading} />
+                              ) : (
+                                "Section"
+                              )}
+                            </h4>
+                            <div className="mt-2 text-slate-700">
+                              {section.content?.trim() ? (
+                                <ResearchMarkdown source={section.content} />
+                              ) : (
+                                <p className="text-sm text-slate-400 italic">No content.</p>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                </div>
+              </>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-white/60 px-4 py-6 text-center">
+                <p className="text-sm font-medium text-slate-800">No integrated brief yet</p>
+                <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+                  Generate one to fold in everything from the research panel and every saved analysis version.
+                  Your standard brief stays the default for editing.
+                </p>
+              </div>
+            )
+          ) : (
+            <>
+              <div className="min-w-0">
+                {canEdit && !isStubBrief && briefDraft ? (
                   <ClarificationAnswerEditor
-                    ref={summaryRef}
-                    editorKey="brief.summary"
-                    value={briefDraft.summary}
+                    ref={titleRef}
+                    editorKey="brief.title"
+                    value={briefDraft.title || "Decision brief"}
                     onChange={(v) => {
-                      setBriefDraft((b) => (b ? { ...b, summary: v } : null));
+                      setBriefDraft((b) => (b ? { ...b, title: v || "Decision brief" } : null));
                       persistBrief();
                     }}
                     variant="inline"
-                    className="mt-2"
+                    className="text-lg font-semibold text-slate-900"
                   />
-                </div>
-                <div className="mt-3">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Recommendation</h2>
-                  <ClarificationAnswerEditor
-                    ref={recommendationBodyRef}
-                    editorKey="brief.recommendation_body"
-                    value={
-                      (briefDraft.recommendation ?? "").includes("\n")
-                        ? (briefDraft.recommendation ?? "").split("\n").slice(1).join("\n")
-                        : briefDraft.recommendation ?? ""
-                    }
-                    onChange={(body) => {
-                      setBriefDraft((b) => (b ? { ...b, recommendation: body } : null));
-                      persistBrief();
-                    }}
-                    variant="inline"
-                    className="mt-2"
-                  />
-                </div>
-                <div className="mt-3">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Key considerations</h2>
-                  <div className="mt-2">
-                  <LensBoxEditor
-                    ref={keyConsiderationsRef}
-                    editorKey="brief.key_considerations"
-                    items={briefDraft.key_considerations ?? []}
-                    onSave={(items) => {
-                      setBriefDraft((b) => (b ? { ...b, key_considerations: items } : null));
-                      persistBrief();
-                    }}
-                    editable={true}
-                    hideSaveHint
-                  />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Next steps</h2>
-                  <div className="mt-2">
-                  <LensBoxEditor
-                    ref={nextStepsRef}
-                    editorKey="brief.next_steps"
-                    items={briefDraft.next_steps ?? []}
-                    onSave={(items) => {
-                      setBriefDraft((b) => (b ? { ...b, next_steps: items } : null));
-                      persistBrief();
-                    }}
-                    editable={true}
-                    hideSaveHint
-                  />
-                  </div>
-                </div>
-                {briefError && <p className="mt-2 text-sm text-red-600">{briefError}</p>}
-              </>
-            ) : (
-              <>
-                <div className="text-slate-800">
-                  <ResearchMarkdown source={result.decision_brief.summary ?? ""} />
-                </div>
-                <div className="mt-3 text-slate-800">
-                  <ResearchMarkdown
-                    source={
-                      result.decision_brief.recommendation?.includes("\n")
-                        ? result.decision_brief.recommendation.split("\n").slice(1).join("\n") ||
-                          result.decision_brief.recommendation
-                        : (result.decision_brief.recommendation ?? "")
-                    }
-                  />
-                </div>
-                {result.decision_brief.key_considerations?.length > 0 && (
-                  <ul className="mt-2 list-inside list-disc text-slate-700">
-                    {result.decision_brief.key_considerations.map((k, i) => (
-                      <li key={i}>
-                        <ResearchMarkdownInline source={k} />
-                      </li>
-                    ))}
-                  </ul>
+                ) : (
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    {result.decision_brief.title || "Decision brief"}
+                  </h2>
                 )}
-                {result.decision_brief.next_steps?.length > 0 && (
-                  <ul className="mt-2 list-inside list-disc text-slate-700">
-                    {result.decision_brief.next_steps.map((n, i) => (
-                      <li key={i}>
-                        <ResearchMarkdownInline source={n} />
-                      </li>
-                    ))}
-                  </ul>
+              </div>
+              <div className="mt-3">
+                {isStubBrief ? (
+                  <p className="text-slate-500 italic">
+                    Brief synthesis not yet implemented. Your answers were used to re-run the lenses above; a
+                    summarized recommendation will appear here once synthesis is added.
+                  </p>
+                ) : canEdit && briefDraft ? (
+                  <>
+                    <div className="mt-3">
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Summary</h2>
+                      <ClarificationAnswerEditor
+                        ref={summaryRef}
+                        editorKey="brief.summary"
+                        value={briefDraft.summary}
+                        onChange={(v) => {
+                          setBriefDraft((b) => (b ? { ...b, summary: v } : null));
+                          persistBrief();
+                        }}
+                        variant="inline"
+                        className="mt-2"
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Recommendation</h2>
+                      <ClarificationAnswerEditor
+                        ref={recommendationBodyRef}
+                        editorKey="brief.recommendation_body"
+                        value={
+                          (briefDraft.recommendation ?? "").includes("\n")
+                            ? (briefDraft.recommendation ?? "").split("\n").slice(1).join("\n")
+                            : briefDraft.recommendation ?? ""
+                        }
+                        onChange={(body) => {
+                          setBriefDraft((b) => (b ? { ...b, recommendation: body } : null));
+                          persistBrief();
+                        }}
+                        variant="inline"
+                        className="mt-2"
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Key considerations</h2>
+                      <div className="mt-2">
+                        <LensBoxEditor
+                          ref={keyConsiderationsRef}
+                          editorKey="brief.key_considerations"
+                          items={briefDraft.key_considerations ?? []}
+                          onSave={(items) => {
+                            setBriefDraft((b) => (b ? { ...b, key_considerations: items } : null));
+                            persistBrief();
+                          }}
+                          editable={true}
+                          hideSaveHint
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3">
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Next steps</h2>
+                      <div className="mt-2">
+                        <LensBoxEditor
+                          ref={nextStepsRef}
+                          editorKey="brief.next_steps"
+                          items={briefDraft.next_steps ?? []}
+                          onSave={(items) => {
+                            setBriefDraft((b) => (b ? { ...b, next_steps: items } : null));
+                            persistBrief();
+                          }}
+                          editable={true}
+                          hideSaveHint
+                        />
+                      </div>
+                    </div>
+                    {briefError && <p className="mt-2 text-sm text-red-600">{briefError}</p>}
+                  </>
+                ) : (
+                  <>
+                    <div className="text-slate-800">
+                      <ResearchMarkdown source={result.decision_brief.summary ?? ""} />
+                    </div>
+                    <div className="mt-3 text-slate-800">
+                      <ResearchMarkdown
+                        source={
+                          result.decision_brief.recommendation?.includes("\n")
+                            ? result.decision_brief.recommendation.split("\n").slice(1).join("\n") ||
+                              result.decision_brief.recommendation
+                            : (result.decision_brief.recommendation ?? "")
+                        }
+                      />
+                    </div>
+                    {result.decision_brief.key_considerations?.length > 0 && (
+                      <ul className="mt-2 list-inside list-disc text-slate-700">
+                        {result.decision_brief.key_considerations.map((k, i) => (
+                          <li key={i}>
+                            <ResearchMarkdownInline source={k} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {result.decision_brief.next_steps?.length > 0 && (
+                      <ul className="mt-2 list-inside list-disc text-slate-700">
+                        {result.decision_brief.next_steps.map((n, i) => (
+                          <li key={i}>
+                            <ResearchMarkdownInline source={n} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </CollapsibleBlock>
       )}
 
-      {result.decision_brief && hasVariantSections && (
+      {briefTab === "standard" && result.decision_brief && hasVariantSections && (
         <CollapsibleBlock
           id="rc-variant-sections"
           title="Variant additions"

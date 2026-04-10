@@ -271,6 +271,11 @@ export interface DecisionRunResult {
    */
   decision_title?: string;
   decision_brief?: DecisionBrief;
+  /**
+   * Optional re-synthesis of the brief that weaves in `research_completions` and all `variants`.
+   * Generated on demand; the standard `decision_brief` stays the primary editable brief.
+   */
+  decision_brief_comprehensive?: DecisionBrief;
   /** First-draft analysis by lens (before any clarification); always set on intake */
   lens_outputs_first_draft?: LensOutput[];
   /** First-draft decision brief, if any (before any clarification) */

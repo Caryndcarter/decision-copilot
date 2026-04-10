@@ -40,6 +40,12 @@ function buildRunContext(
   if (result.intake.leaning_direction) {
     parts.push(`Leaning toward: ${result.intake.leaning_direction}`);
   }
+  if (result.intake.knowns_assumptions?.trim()) {
+    parts.push(`What I know / am assuming: ${result.intake.knowns_assumptions}`);
+  }
+  if (result.intake.unknowns?.trim()) {
+    parts.push(`What I don't know: ${result.intake.unknowns}`);
+  }
 
   if (result.lens_outputs?.length) {
     parts.push("\n## Lens analysis");

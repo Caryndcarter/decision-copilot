@@ -13,6 +13,8 @@ import type {
   DecisionBrief,
   LensOutput,
   Clarification,
+  ResearchCompletion,
+  RunVariant,
 } from "@/types/decision";
 
 const BRIEF_OUTPUT_SCHEMA = {
@@ -413,6 +415,166 @@ Return structured heading and content for this one section only.`,
   const content = typeof raw.content === "string" ? raw.content.trim() : "";
   if (!heading || !content) return null;
   return { heading, content };
+}
+
+export interface ComprehensiveBriefInputs {
+  research_completions: ResearchCompletion[];
+  variants: RunVariant[];
+}
+
+function truncateForPrompt(s: string, max: number): string {
+  const t = s.trim();
+  if (t.length <= max) return t;
+  return t.slice(0, max).replace(/\s+\S*$/, "") + "…";
+}
+
+/** Serialize research completions for an integrated brief prompt (full narrative, bounded per item). */
+export function formatResearchCompletionsForBrief(
+  rcs: ResearchCompletion[],
+  maxPerCompletion = 8000
+): string {
+  if (!rcs.length) return "";
+  return rcs
+    .map((rc, i) => {
+      const head = rc.title?.trim() || rc.label || `Research ${i + 1}`;
+      const lines: string[] = [`### ${head}`];
+      if (rc.summary) lines.push(`One-line finding: ${rc.summary}`);
+      let body = (rc.main_answer ?? "").trim();
+      if (!body && rc.sections?.length) {
+        body = rc.sections.map((s) => `**${s.heading}**\n${s.body}`).join("\n\n");
+      }
+      lines.push(truncateForPrompt(body, maxPerCompletion));
+      return lines.join("\n\n");
+    })
+    .join("\n\n---\n\n");
+}
+
+/** Summarize each saved variant’s brief for an integrated prompt (not full second lens dump). */
+export function formatVariantsForBrief(variants: RunVariant[], maxSectionChars = 3500): string {
+  if (!variants.length) return "";
+  return variants
+    .map((v) => {
+      const b = v.decision_brief;
+      const parts = [
+        `### ${v.label}`,
+        `**Format angle:** ${v.format_instruction}`,
+        ...(b.summary ? [`**Summary (that version):** ${truncateForPrompt(b.summary, 1200)}`] : []),
+        ...(b.recommendation
+          ? [`**Recommendation (that version):** ${truncateForPrompt(b.recommendation, 800)}`]
+          : []),
+      ];
+      if (b.custom_sections?.length) {
+        for (const s of b.custom_sections) {
+          parts.push(`#### ${s.heading}\n${truncateForPrompt(s.content ?? "", maxSectionChars)}`);
+        }
+      }
+      return parts.join("\n\n");
+    })
+    .join("\n\n---\n\n");
+}
+
+function buildComprehensiveBriefMessages(
+  intake: DecisionIntake,
+  lensOutputs: LensOutput[],
+  clarifications: Clarification[],
+  inputs: ComprehensiveBriefInputs
+): LLMMessage[] {
+  const lensBlock = formatLensOutputs(lensOutputs);
+  const clarBlock = formatClarifications(clarifications);
+  const researchBlock = formatResearchCompletionsForBrief(inputs.research_completions);
+  const variantsBlock = formatVariantsForBrief(inputs.variants);
+
+  const systemPrompt = `You are a decision coach. Produce one integrated decision brief that combines:
+1) The core lens analysis in the user message
+2) Any **Research the user ran** — incorporate concrete findings; do not ignore them
+3) Any **Alternate analysis versions (saved variants)** — merge distinctive insights without repeating entire documents verbatim
+
+Output (all fields required; arrays must not be empty where noted):
+- title: short topic-style title (not a recommendation sentence)
+- summary: 2-5 sentences reflecting the full picture when research or variants add material
+- recommendation: clear next move for the decision-maker
+- key_considerations: 3-7 items
+- next_steps: **at least 3** concrete verb-led actions; ground them in lenses, research, and variants as relevant
+- custom_sections: usually an empty array []. Add at most one appendix only if clearly useful (e.g. consolidated source notes). Prefer weaving content into summary, key_considerations, and next_steps.
+
+Be specific to this decision. Avoid generic filler.`;
+
+  const ctx = `## Decision context
+
+**Situation:** ${intake.situation}
+
+**Constraints:** ${intake.constraints}
+
+**Posture:** ${intake.posture}${intake.leaning_direction ? ` · Leaning toward: ${intake.leaning_direction}` : ""}
+${intake.knowns_assumptions ? `\n**Knowns/assumptions:** ${intake.knowns_assumptions}` : ""}
+${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
+
+## Lens analyses
+
+${lensBlock}
+${clarBlock}`;
+
+  const chunks: string[] = [ctx];
+  if (researchBlock) chunks.push(`## Research the user ran\n\n${researchBlock}`);
+  if (variantsBlock) chunks.push(`## Alternate analysis versions (saved variants)\n\n${variantsBlock}`);
+
+  chunks.push(
+    `Produce the integrated brief as structured JSON. next_steps MUST contain at least 3 strings. custom_sections should almost always be [].`
+  );
+
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: chunks.join("\n\n---\n\n") },
+  ];
+}
+
+/**
+ * Re-synthesize the brief using base lenses plus all research completions and saved variants.
+ * Does not replace the standard brief; caller typically stores this on `decision_brief_comprehensive`.
+ */
+export async function runComprehensiveBriefSynthesis(
+  intake: DecisionIntake,
+  lensOutputs: LensOutput[],
+  clarifications: Clarification[] = [],
+  inputs: ComprehensiveBriefInputs,
+  provider: LLMProvider = "openai",
+  stableTitle?: string
+): Promise<DecisionBrief> {
+  const messages = buildComprehensiveBriefMessages(intake, lensOutputs, clarifications, inputs);
+
+  const response = await getClient(provider).run(messages, {
+    schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
+    temperature: 0.45,
+    maxTokens: 8192,
+  });
+
+  if (!response.parsed) {
+    throw new Error("Comprehensive brief synthesis did not return valid structured output");
+  }
+
+  const generated_at = new Date().toISOString();
+  let brief = parseBriefOutput(response.parsed, generated_at);
+
+  const titleStable = stableTitle?.trim();
+  if (titleStable) {
+    brief = { ...brief, title: titleStable };
+  }
+
+  if (brief.next_steps.length < MIN_NEXT_STEPS) {
+    const repaired = await runNextStepsRepair(intake, lensOutputs, clarifications, brief, provider);
+    if (repaired?.length) {
+      brief = {
+        ...brief,
+        next_steps: mergeUniqueStepLists(brief.next_steps, repaired),
+      };
+    }
+  }
+
+  if (brief.next_steps.length < MIN_NEXT_STEPS) {
+    brief = { ...brief, next_steps: padNextStepsToMinimum(brief.next_steps, intake) };
+  }
+
+  return brief;
 }
 
 export async function runBriefSynthesis(
