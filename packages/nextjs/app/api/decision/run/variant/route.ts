@@ -31,6 +31,23 @@ function truncateTabLabel(s: string, maxLen: number): string {
   return `${base}…`;
 }
 
+function formatSuggestsWorksheetOrClassification(s: string): boolean {
+  const x = s.toLowerCase();
+  return (
+    /\bworksheet\b/.test(x) ||
+    /\bclassification\b/.test(x) ||
+    /\bchecklist\b/.test(x) ||
+    /\bself[- ]?assessment\b/.test(x) ||
+    /\bscoring\s+sheet\b/.test(x) ||
+    /\brubric\b/.test(x) ||
+    /\btier\b.*\brisk\b|\brisk\b.*\btier\b/.test(x)
+  );
+}
+
+function headingSoundsLikeTimeline(h: string): boolean {
+  return /\b(timeline|milestones?|phased?\s+(roadmap|rollout)|gantt|quarterly\s+roadmap)\b/i.test(h);
+}
+
 /**
  * Heuristic tab label from the user's format instruction (fallback only).
  * Uses word boundaries so substrings like "cost" inside unrelated words don't win,
@@ -39,7 +56,7 @@ function truncateTabLabel(s: string, maxLen: number): string {
 function labelFromFormatInstruction(formatInstruction: string): string {
   const instruction = formatInstruction.toLowerCase();
 
-  if (/\bworksheet\b/.test(instruction) || /\btier\b.*\brisk\b|\brisk\b.*\btier\b/.test(instruction)) {
+  if (formatSuggestsWorksheetOrClassification(formatInstruction)) {
     return truncateTabLabel(formatInstruction.trim(), VARIANT_TAB_LABEL_MAX);
   }
   if (/\bcommunication\b/.test(instruction) && /\bplan\b/.test(instruction)) return "With Communication Plan";
@@ -58,10 +75,15 @@ function labelFromFormatInstruction(formatInstruction: string): string {
 
 /**
  * Tab label: prefer the brief's actual section heading (matches what the user sees inside the variant).
+ * If the model titles the section like a timeline but the user asked for a worksheet/classification,
+ * use the format instruction so the chip matches intent (common with EU AI Act / tiering asks).
  */
 function generateVariantLabel(formatInstruction: string, customSectionHeading?: string): string {
   const h = customSectionHeading?.trim().replace(/^#+\s*/, "").trim();
   if (h && h.length > 0 && !/^decision brief$/i.test(h) && !/^additional section$/i.test(h)) {
+    if (headingSoundsLikeTimeline(h) && formatSuggestsWorksheetOrClassification(formatInstruction)) {
+      return labelFromFormatInstruction(formatInstruction);
+    }
     return truncateTabLabel(h, VARIANT_TAB_LABEL_MAX);
   }
   return labelFromFormatInstruction(formatInstruction);
