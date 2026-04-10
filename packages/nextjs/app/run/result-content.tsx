@@ -886,7 +886,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : riskLens.top_risks?.length ? (
                   <ul className="list-inside list-disc space-y-1.5 text-slate-700">
                     {riskLens.top_risks.map((r, i) => (
-                      <li key={i}>{r}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={r} />
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -909,7 +911,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : riskLens.assumptions_detected?.length ? (
                   <ul className="list-inside list-disc space-y-1.5 text-slate-700">
                     {riskLens.assumptions_detected.map((a, i) => (
-                      <li key={i}>{a}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={a} />
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -936,8 +940,13 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <ul className="space-y-3">
                         {riskLens.blind_spots.map((b, i) => (
                           <li key={i} className="border-l-2 border-amber-300 pl-3">
-                            <span className="font-medium text-slate-800">{b.area}:</span>{" "}
-                            <span className="text-slate-700">{b.description}</span>
+                            <span className="font-medium text-slate-800">
+                              <ResearchMarkdownInline source={b.area} />
+                            </span>
+                            <span className="font-medium text-slate-800">:</span>{" "}
+                            <span className="text-slate-700">
+                              <ResearchMarkdownInline source={b.description} />
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -972,12 +981,16 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <div className="space-y-4">
                         {riskLens.tradeoffs.map((t, i) => (
                           <div key={i} className="rounded border border-slate-200 bg-slate-50/50 p-3">
-                            <p className="font-medium text-slate-800">{t.option}</p>
+                            <p className="font-medium text-slate-800">
+                              <ResearchMarkdownInline source={t.option} />
+                            </p>
                             <p className="mt-1 text-sm text-emerald-700">
-                              <span className="font-medium">Upside:</span> {t.upside}
+                              <span className="font-medium">Upside:</span>{" "}
+                              <ResearchMarkdownInline source={t.upside} />
                             </p>
                             <p className="mt-1 text-sm text-slate-600">
-                              <span className="font-medium">Downside:</span> {t.downside}
+                              <span className="font-medium">Downside:</span>{" "}
+                              <ResearchMarkdownInline source={t.downside} />
                             </p>
                           </div>
                         ))}
@@ -1009,7 +1022,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : riskLens.remaining_uncertainty?.length ? (
                   <ul className="list-inside list-disc space-y-1.5 text-slate-700">
                     {riskLens.remaining_uncertainty.map((u, i) => (
-                      <li key={i}>{u}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={u} />
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -1048,7 +1063,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : reversibilityLens.irreversible_steps?.length ? (
                   <ul className="list-inside list-disc space-y-1.5 text-slate-700">
                     {reversibilityLens.irreversible_steps.map((s, i) => (
-                      <li key={i}>{s}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={s} />
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -1074,7 +1091,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : reversibilityLens.safe_to_try_first?.length ? (
                   <ul className="list-inside list-disc space-y-1.5 text-slate-700">
                     {reversibilityLens.safe_to_try_first.map((s, i) => (
-                      <li key={i}>{s}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={s} />
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -1115,7 +1134,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <ul className="space-y-3">
                         {peopleLens.stakeholder_impacts.map((s, i) => (
                           <li key={i} className="flex flex-col gap-1">
-                            <span className="font-medium text-slate-800">{s.stakeholder}</span>
+                            <span className="font-medium text-slate-800">
+                              <ResearchMarkdownInline source={s.stakeholder} />
+                            </span>
                             <span
                               className={`inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium ${
                                 s.sentiment === "positive"
@@ -1127,7 +1148,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                             >
                               {s.sentiment}
                             </span>
-                            <span className="text-slate-700">{s.impact}</span>
+                            <span className="text-slate-700">
+                              <ResearchMarkdownInline source={s.impact} />
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -1161,7 +1184,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : peopleLens.execution_risks?.length ? (
                   <ul className="list-inside list-disc space-y-1.5 text-slate-700">
                     {peopleLens.execution_risks.map((r, i) => (
-                      <li key={i}>{r}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={r} />
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -1289,24 +1314,34 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
               </>
             ) : (
               <>
-                <p className="text-slate-800">{result.decision_brief.summary}</p>
-                <p className="mt-3 text-slate-800">
-                  {result.decision_brief.recommendation?.includes("\n")
-                    ? result.decision_brief.recommendation.split("\n").slice(1).join("\n") ||
-                      result.decision_brief.recommendation
-                    : result.decision_brief.recommendation}
-                </p>
+                <div className="text-slate-800">
+                  <ResearchMarkdown source={result.decision_brief.summary ?? ""} />
+                </div>
+                <div className="mt-3 text-slate-800">
+                  <ResearchMarkdown
+                    source={
+                      result.decision_brief.recommendation?.includes("\n")
+                        ? result.decision_brief.recommendation.split("\n").slice(1).join("\n") ||
+                          result.decision_brief.recommendation
+                        : (result.decision_brief.recommendation ?? "")
+                    }
+                  />
+                </div>
                 {result.decision_brief.key_considerations?.length > 0 && (
                   <ul className="mt-2 list-inside list-disc text-slate-700">
                     {result.decision_brief.key_considerations.map((k, i) => (
-                      <li key={i}>{k}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={k} />
+                      </li>
                     ))}
                   </ul>
                 )}
                 {result.decision_brief.next_steps?.length > 0 && (
                   <ul className="mt-2 list-inside list-disc text-slate-700">
                     {result.decision_brief.next_steps.map((n, i) => (
-                      <li key={i}>{n}</li>
+                      <li key={i}>
+                        <ResearchMarkdownInline source={n} />
+                      </li>
                     ))}
                   </ul>
                 )}

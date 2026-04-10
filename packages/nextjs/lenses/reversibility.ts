@@ -28,19 +28,19 @@ const REVERSIBILITY_OUTPUT_SCHEMA = {
     },
     irreversible_steps: {
       type: "array",
-      items: { type: "string" },
+      items: { type: "string", description: "Plain sentence; no markdown" },
       description:
         "Steps or commitments that would be hard or impossible to undo once taken (3-7 items)",
     },
     safe_to_try_first: {
       type: "array",
-      items: { type: "string" },
+      items: { type: "string", description: "Plain sentence; no markdown" },
       description:
         "Low-commitment steps or experiments the decision-maker could try first with minimal downside (3-7 items)",
     },
     assumptions_detected: {
       type: "array",
-      items: { type: "string" },
+      items: { type: "string", description: "Plain sentence; no markdown" },
       description: "Assumptions the decision-maker appears to be making about reversibility",
     },
     blind_spots: {
@@ -48,8 +48,8 @@ const REVERSIBILITY_OUTPUT_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          area: { type: "string", description: "The area or category of the blind spot" },
-          description: { type: "string", description: "What is being overlooked" },
+          area: { type: "string", description: "Plain text; no markdown" },
+          description: { type: "string", description: "Plain text; no markdown" },
         },
         required: ["area", "description"],
         additionalProperties: false,
@@ -61,9 +61,9 @@ const REVERSIBILITY_OUTPUT_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          option: { type: "string", description: "The option or path being considered" },
-          upside: { type: "string", description: "The potential benefit" },
-          downside: { type: "string", description: "The potential cost or risk" },
+          option: { type: "string", description: "Plain text; no markdown" },
+          upside: { type: "string", description: "Plain text; no markdown" },
+          downside: { type: "string", description: "Plain text; no markdown" },
         },
         required: ["option", "upside", "downside"],
         additionalProperties: false,
@@ -72,7 +72,7 @@ const REVERSIBILITY_OUTPUT_SCHEMA = {
     },
     remaining_uncertainty: {
       type: "array",
-      items: { type: "string" },
+      items: { type: "string", description: "Plain sentence; no markdown" },
       description: "Information that would improve this analysis if known",
     },
     questions_to_answer_next: {
@@ -124,6 +124,9 @@ function getPostureInstruction(posture: Posture, leaningDirection?: string): str
   }
 }
 
+const LENS_JSON_PLAIN_TEXT_RULE =
+  "Output formatting: Every string value in your JSON response must be plain text only. Do not use markdown in those strings—no **bold**, no *italics*, no # headings, no backticks, no markdown list markers. The user message uses ** only for its section labels (Situation, Constraints, etc.); do not copy that pattern into your JSON—write normal sentences for emphasis instead.";
+
 function formatClarificationsForPrompt(clarifications: Clarification[]): string {
   if (!clarifications.length) return "";
   const lines = clarifications.flatMap((c) =>
@@ -155,7 +158,9 @@ ${postureInstruction}
 
 Be specific and actionable. Ground your analysis in the specific situation described. Emphasize "what's reversible vs. irreversible" and "what's safe to try first."
 
-Include 1-3 follow-up questions in questions_to_answer_next that would clarify reversibility (e.g. timeline, commitment level, or constraints). Always provide at least one question so the user can clarify before the final brief—do not skip straight to conclusions without asking.`;
+Include 1-3 follow-up questions in questions_to_answer_next that would clarify reversibility (e.g. timeline, commitment level, or constraints). Always provide at least one question so the user can clarify before the final brief—do not skip straight to conclusions without asking.
+
+${LENS_JSON_PLAIN_TEXT_RULE}`;
 
   let userContent = `## Decision Context
 
