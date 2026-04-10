@@ -10,7 +10,7 @@ import {
 import type { LensQuestion, DecisionBrief, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 import { ResearchMarkdown } from "./research-markdown";
-import { parseFormatSuggestion } from "@/lib/suggest-format-tag";
+import { displayFormatSuggestionLabel, parseFormatSuggestion } from "@/lib/suggest-format-tag";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -277,6 +277,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
               m.role === "assistant"
                 ? parseFormatSuggestion(m.content)
                 : { suggestion: null as string | null, textContent: m.content };
+            const suggestionShort = suggestion ? displayFormatSuggestionLabel(suggestion) : "";
             return (
               <div
                 key={i}
@@ -299,14 +300,17 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                     </div>
                   ) : null}
                   {m.role === "assistant" && suggestion && onAcceptFormatSuggestion ? (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <div
+                      className="rounded-lg border border-amber-200 bg-amber-50 p-3"
+                      title={suggestion !== suggestionShort ? suggestion : undefined}
+                    >
                       <div className="flex items-start gap-2">
                         <span className="text-amber-600" aria-hidden>
                           💡
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-amber-800">Suggested format change</p>
-                          <p className="mt-1 text-sm text-amber-700">{suggestion}</p>
+                          <p className="mt-1 text-sm text-amber-800">{suggestionShort}</p>
                           <div className="mt-3 flex flex-wrap items-center gap-2">
                             {!acceptedSuggestions.has(suggestion) ? (
                               <>
@@ -324,6 +328,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                                 <button
                                   type="button"
                                   disabled={creatingVariant}
+                                  onClick={() => setAcceptedSuggestions((prev) => new Set(prev).add(suggestion))}
                                   className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-60"
                                 >
                                   No thanks

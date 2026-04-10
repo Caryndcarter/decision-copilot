@@ -104,6 +104,79 @@ export function parseReflectionSuggestion(raw: string): string | null {
   return extractUnbracketedSuggestFormat(s);
 }
 
+/** Short line for the amber “suggested format” card; full string is still used for variant creation. */
+export function displayFormatSuggestionLabel(inner: string, maxLen = 72): string {
+  const t = inner.replace(/\s+/g, " ").trim();
+  if (t.length <= maxLen) return t;
+  const cut = t.slice(0, maxLen - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const base = lastSpace > maxLen * 0.45 ? cut.slice(0, lastSpace) : cut;
+  return `${base}…`;
+}
+
+function stripNoSuggestionNoise(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => {
+      const t = line.trim();
+      if (!t) return true;
+      if (/^\[NO_SUGGESTION\]$/i.test(t)) return false;
+      return true;
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Remove any leftover `[SUGGEST_FORMAT: …]` blocks (duplicate tags, markdown drift). */
+function stripResidualSuggestFormatBlocks(text: string): string {
+  let out = text;
+  for (let i = 0; i < 6; i++) {
+    const n = normalizeSuggestFormatSource(out);
+    const span = extractSuggestFormatSpan(n);
+    if (!span) break;
+    out = (n.slice(0, span.start) + n.slice(span.end)).trim();
+  }
+  return stripNoSuggestionNoise(out);
+}
+
+function normalizeLoose(s: string): string {
+  return s.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * When the model repeats the format line as a final paragraph (or the body is only an echo of the tag),
+ * drop that duplication so the chat bubble and amber card are not redundant.
+ */
+function removeEchoedFormatProse(prose: string, formatInner: string): string {
+  const a = prose.trim();
+  const b = normalizeLoose(formatInner);
+  if (!a || b.length < 35) return prose;
+
+  const parts = a.split(/\n\s*\n/).filter((p) => p.trim().length > 0);
+  if (parts.length === 0) return prose;
+
+  if (parts.length === 1) {
+    const single = normalizeLoose(parts[0]);
+    const echo =
+      single === b ||
+      (single.length >= 40 && b.length >= 40 && (single.includes(b.slice(0, 48)) || b.includes(single.slice(0, 48))));
+    return echo ? "" : prose;
+  }
+
+  const lastRaw = parts[parts.length - 1];
+  const last = normalizeLoose(lastRaw);
+  if (last.length < 28) return prose;
+
+  const echo =
+    last === b ||
+    (last.length >= 40 && b.length >= 40 && (last.includes(b.slice(0, 45)) || b.includes(last.slice(0, 45))));
+  if (echo) {
+    return parts.slice(0, -1).join("\n\n").trim();
+  }
+  return prose;
+}
+
 /** For chat UI: split assistant message into optional format phrase and visible body text. */
 export function parseFormatSuggestion(content: string): { suggestion: string | null; textContent: string } {
   const normalized = normalizeSuggestFormatSource(content);
@@ -111,15 +184,18 @@ export function parseFormatSuggestion(content: string): { suggestion: string | n
   if (span?.inner) {
     const suggestion = span.inner.replace(/\s+/g, " ").trim();
     if (suggestion.length > 0) {
-      const textContent = (normalized.slice(0, span.start) + normalized.slice(span.end))
-        .replace(/\s+/g, " ")
-        .trim();
+      let textContent = normalized.slice(0, span.start) + normalized.slice(span.end);
+      textContent = textContent.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      textContent = stripResidualSuggestFormatBlocks(textContent);
+      textContent = removeEchoedFormatProse(textContent, suggestion);
       return { suggestion, textContent };
     }
   }
   const unbracketed = extractUnbracketedSuggestFormat(normalized);
   if (unbracketed) {
-    const stripped = normalized.replace(/SUGGEST_FORMAT:\s*[\s\S]+?(?:\n\n|$)/i, "").trim();
+    let stripped = normalized.replace(/SUGGEST_FORMAT:\s*[\s\S]+?(?:\n\n|$)/i, "").trim();
+    stripped = stripResidualSuggestFormatBlocks(stripped);
+    stripped = removeEchoedFormatProse(stripped, unbracketed);
     return { suggestion: unbracketed, textContent: stripped };
   }
   return { suggestion: null, textContent: content.trim() };
