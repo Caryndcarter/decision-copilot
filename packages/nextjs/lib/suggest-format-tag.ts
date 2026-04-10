@@ -114,6 +114,40 @@ export function displayFormatSuggestionLabel(inner: string, maxLen = 72): string
   return `${base}…`;
 }
 
+/**
+ * Strip placeholder brackets and light markdown from the format tag so the variant chip doesn’t show
+ * literal [TEXT] or **bold** from model templates.
+ */
+export function sanitizeFormatSuggestionForDisplay(inner: string): string {
+  let s = inner.replace(/\s+/g, " ").trim();
+  s = s.replace(/\*\*([^*]+)\*\*/g, "$1");
+  s = s.replace(/\*([^*]+)\*/g, "$1");
+  s = s.replace(/\[(?:TEXT|TITLE|LABEL|PHRASE|SHORT\s*LABEL|YOUR\s*(?:TEXT|PHRASE))\]/gi, "");
+  s = s.replace(/\[[A-Z][A-Z0-9_\s-]{0,32}\]/g, (full) => full.slice(1, -1).replace(/_/g, " ").toLowerCase());
+  s = s.replace(/\s+/g, " ").trim();
+  return s;
+}
+
+/** Prefer first ~sentence of assistant prose for the chip; else cleaned format tag. */
+function leadPhraseFromProse(prose: string): string {
+  const t = prose.replace(/\s+/g, " ").trim();
+  if (t.length < 20) return "";
+  const m = t.match(/^(.{15,}?[.!?:])(\s+|$)/);
+  if (m) return m[1].replace(/:\s*$/, "").trim();
+  return t.length > 120 ? displayFormatSuggestionLabel(t, 100) : t;
+}
+
+/**
+ * Single short line for the amber card: summarizes chat prose when present, otherwise a cleaned
+ * truncation of the format tag. Does not repeat the full message.
+ */
+export function variantSuggestionChipLine(prose: string, formatInner: string, maxLen = 80): string {
+  const cleanedTag = sanitizeFormatSuggestionForDisplay(formatInner);
+  const lead = leadPhraseFromProse(prose);
+  const source = lead.length >= 20 ? lead : cleanedTag;
+  return displayFormatSuggestionLabel(source, maxLen);
+}
+
 function stripNoSuggestionNoise(text: string): string {
   return text
     .split(/\r?\n/)

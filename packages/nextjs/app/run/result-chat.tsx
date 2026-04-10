@@ -10,7 +10,7 @@ import {
 import type { LensQuestion, DecisionBrief, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 import { ResearchMarkdown } from "./research-markdown";
-import { parseFormatSuggestion } from "@/lib/suggest-format-tag";
+import { parseFormatSuggestion, variantSuggestionChipLine } from "@/lib/suggest-format-tag";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -282,6 +282,10 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
               m.role === "assistant" && suggestion && !parsedBody.trim()
                 ? `Here’s the suggested addition for your brief (no separate summary was included before the format tag):\n\n${suggestion}`
                 : parsedBody;
+            const variantChipLine =
+              m.role === "assistant" && suggestion
+                ? variantSuggestionChipLine(textContent, suggestion)
+                : "";
             return (
               <div
                 key={i}
@@ -311,8 +315,11 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-amber-800">Suggested format change</p>
-                          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-900">
-                            {suggestion}
+                          <p
+                            className="mt-1 text-sm leading-relaxed text-amber-900"
+                            title={suggestion}
+                          >
+                            {variantChipLine}
                           </p>
                           <div className="mt-3 flex flex-wrap items-center gap-2">
                             {!acceptedSuggestions.has(suggestion) ? (
