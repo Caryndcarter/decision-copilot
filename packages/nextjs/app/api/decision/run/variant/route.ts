@@ -66,8 +66,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     if (run.status !== "complete" && run.status !== "pending_brief") {
+      const clarification =
+        run.status === "awaiting_clarification" || run.status === "processing_clarification";
       return NextResponse.json(
-        { error: "Can only create variants when the run is finished (complete or pending brief)" },
+        {
+          error: clarification
+            ? "Finish clarification first; brief variants are available once this run is complete or the brief is ready."
+            : "Can only create variants when the run is complete or the brief is pending (not during earlier steps).",
+        },
         { status: 400 }
       );
     }

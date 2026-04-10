@@ -750,6 +750,7 @@ export function ChatContent() {
   // Handle variant creation from chat suggestion
   async function handleCreateVariant(formatInstruction: string, fromSuggestBlock?: boolean) {
     if (!result?.run_id || creatingVariant) return;
+    if (result.status !== "complete" && result.status !== "pending_brief") return;
     setCreatingVariant(true);
     if (fromSuggestBlock) setCreatedVariantFromBlock(false);
     try {
@@ -817,18 +818,11 @@ export function ChatContent() {
     }
   }
 
-  // Run is finished when we can suggest variants (complete, pending_brief, or has results and not awaiting clarification)
-  const runIsFinished =
-    result.status === "complete" ||
-    result.status === "pending_brief" ||
-    ((result.lens_outputs?.length ?? 0) > 0 &&
-      !result.clarification_needed &&
-      result.status !== "awaiting_clarification" &&
-      result.status !== "processing_initial" &&
-      result.status !== "processing_clarification");
+  /** Matches POST /variant and reflect APIs — not during clarification or other interim states. */
+  const canCreateVariants = result.status === "complete" || result.status === "pending_brief";
 
   async function requestVariantReflection(avoidList: string[]) {
-    if (!result?.run_id || !runIsFinished) return;
+    if (!result?.run_id || !canCreateVariants) return;
     setRequestingSuggestion(true);
     setRequestedSuggestion(null);
     const capped = avoidList.slice(-15);
@@ -1482,7 +1476,7 @@ export function ChatContent() {
                   </div>
                 )}
 
-                {runIsFinished && (
+                {canCreateVariants && (
                   <CollapsibleBlock
                     id="sidebar-suggest-variant"
                     title="Suggest a variant"
@@ -1621,27 +1615,29 @@ export function ChatContent() {
                   />
                 </CollapsibleBlock>
 
-                <CollapsibleBlock
-                  id="sidebar-variant-starters"
-                  title="Variant starters"
-                  subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
-                  defaultOpen
-                  className="border-sky-200 bg-white"
-                  bodyClassName="px-3 py-4"
-                >
-                  <VariantStarterDemos
-                    compact
-                    demoScenarioId={result.demo_scenario_id}
-                    activeStarter={variantStarterTag}
-                    onPick={(pick) => {
-                      setResearchStarterTag(null);
-                      setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
-                      chatRef.current?.prefillInput(pick.prompt);
-                    }}
-                    onClearTag={() => setVariantStarterTag(null)}
-                    disabled={chatLoading}
-                  />
-                </CollapsibleBlock>
+                {canCreateVariants ? (
+                  <CollapsibleBlock
+                    id="sidebar-variant-starters"
+                    title="Variant starters"
+                    subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
+                    defaultOpen
+                    className="border-sky-200 bg-white"
+                    bodyClassName="px-3 py-4"
+                  >
+                    <VariantStarterDemos
+                      compact
+                      demoScenarioId={result.demo_scenario_id}
+                      activeStarter={variantStarterTag}
+                      onPick={(pick) => {
+                        setResearchStarterTag(null);
+                        setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                        chatRef.current?.prefillInput(pick.prompt);
+                      }}
+                      onClearTag={() => setVariantStarterTag(null)}
+                      disabled={chatLoading}
+                    />
+                  </CollapsibleBlock>
+                ) : null}
 
                 <CollapsibleBlock
                   id="sidebar-chat"
@@ -1671,7 +1667,7 @@ export function ChatContent() {
                         ? { questions: lastClarificationQuestions, answers: lastClarificationAnswers }
                         : undefined
                     }
-                    onAcceptFormatSuggestion={runIsFinished ? handleCreateVariant : undefined}
+                    onAcceptFormatSuggestion={canCreateVariants ? handleCreateVariant : undefined}
                     creatingVariant={creatingVariant}
                     variantId={activeVariantId ?? undefined}
                     decisionBrief={currentBrief ?? undefined}

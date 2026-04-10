@@ -257,7 +257,9 @@ When the user asks to add a section, view, or format change (e.g. timeline, cost
    The tag must be a brief title the UI can show in one line. Do not paste your whole explanation into the tag, and do not repeat the same long sentence in both the prose and the tag.
    The line MUST end with a closing square bracket ] right after the short phrase—no trailing quotation mark, markdown, or text after the ]. Do not truncate the tag mid-bracket.
 Do not respond with only "Good suggestion" or only the format marker. For any other questions, do not include [SUGGEST_FORMAT].`
-          : "";
+          : `
+
+**Brief variants:** The run is not finalized yet (e.g. awaiting or processing clarification, or analysis still in progress). The product cannot create alternate brief formats until the run is complete or the brief is ready. If the user asks for an extra section, timeline, matrix, or "variant", reply in plain prose only—describe what could be added later—and do **not** include [SUGGEST_FORMAT: ...] or imply they can create a variant in the app right now.`;
       return `You are a helpful assistant for someone working through a decision. You have structured analysis of their decision below.
 
 - For questions about the analysis itself, answer directly from the context provided.
