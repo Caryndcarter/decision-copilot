@@ -9,6 +9,7 @@ import { ResultContent } from "../result-content";
 import { CollapsibleBlock } from "../collapsible-block";
 import { ResultChat, type ResultChatHandle } from "../result-chat";
 import { ResearchStarterDemos } from "../research-starter-demos";
+import { VariantStarterDemos } from "../variant-starter-demos";
 import { ResearchOutputPanel, type ResearchOutputPanelHandle } from "../research-output-panel";
 import { researchCompletionNavLines } from "@/lib/research-structured-response";
 import {
@@ -421,6 +422,7 @@ export function ChatContent() {
   const chatRef = useRef<ResultChatHandle>(null);
   const researchPanelRef = useRef<ResearchOutputPanelHandle>(null);
   const [researchStarterTag, setResearchStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
+  const [variantStarterTag, setVariantStarterTag] = useState<{ label: string; groupTitle: string } | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
 
   const handleResearchNavHandled = useCallback(() => {
@@ -1610,10 +1612,33 @@ export function ChatContent() {
                     demoScenarioId={result.demo_scenario_id}
                     activeStarter={researchStarterTag}
                     onPick={(pick) => {
+                      setVariantStarterTag(null);
                       setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
                       chatRef.current?.prefillInput(pick.prompt);
                     }}
                     onClearTag={() => setResearchStarterTag(null)}
+                    disabled={chatLoading}
+                  />
+                </CollapsibleBlock>
+
+                <CollapsibleBlock
+                  id="sidebar-variant-starters"
+                  title="Variant starters"
+                  subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
+                  defaultOpen
+                  className="border-sky-200 bg-white"
+                  bodyClassName="px-3 py-4"
+                >
+                  <VariantStarterDemos
+                    compact
+                    demoScenarioId={result.demo_scenario_id}
+                    activeStarter={variantStarterTag}
+                    onPick={(pick) => {
+                      setResearchStarterTag(null);
+                      setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                      chatRef.current?.prefillInput(pick.prompt);
+                    }}
+                    onClearTag={() => setVariantStarterTag(null)}
                     disabled={chatLoading}
                   />
                 </CollapsibleBlock>
@@ -1653,6 +1678,8 @@ export function ChatContent() {
                     synthesis={synthesis}
                     researchStarterTag={researchStarterTag}
                     onClearResearchStarterTag={() => setResearchStarterTag(null)}
+                    variantStarterTag={variantStarterTag}
+                    onClearVariantStarterTag={() => setVariantStarterTag(null)}
                     onLoadingChange={setChatLoading}
                     onResearchCompletionsUpdated={(completions) => {
                       setResult((prev) => {

@@ -73,6 +73,9 @@ export interface ResultChatProps {
   /** When user picked a demo starter; cleared after successful send or by parent */
   researchStarterTag?: ResearchStarterTag | null;
   onClearResearchStarterTag?: () => void;
+  /** When user picked a variant starter (UI tag only; send is normal chat, not research) */
+  variantStarterTag?: ResearchStarterTag | null;
+  onClearVariantStarterTag?: () => void;
   /** For disabling research starter buttons while a message is in flight */
   onLoadingChange?: (loading: boolean) => void;
   /** Called after a research starter exchange is saved on the run */
@@ -97,6 +100,8 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     synthesis,
     researchStarterTag = null,
     onClearResearchStarterTag,
+    variantStarterTag = null,
+    onClearVariantStarterTag,
     onLoadingChange,
     onResearchCompletionsUpdated,
     onNavigateToResearch,
@@ -218,6 +223,9 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
 
       if (tag) {
         onClearResearchStarterTag?.();
+      }
+      if (variantStarterTag) {
+        onClearVariantStarterTag?.();
       }
       if (Array.isArray(data.research_completions)) {
         onResearchCompletionsUpdated?.(data.research_completions as ResearchCompletion[]);
