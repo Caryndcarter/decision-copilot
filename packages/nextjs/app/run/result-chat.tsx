@@ -10,7 +10,7 @@ import {
 import type { LensQuestion, DecisionBrief, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 import { ResearchMarkdown } from "./research-markdown";
-import { displayFormatSuggestionLabel, parseFormatSuggestion } from "@/lib/suggest-format-tag";
+import { parseFormatSuggestion } from "@/lib/suggest-format-tag";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -273,11 +273,15 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         )}
         <div className="space-y-4">
           {messages.map((m, i) => {
-            const { suggestion, textContent } =
+            const parsed =
               m.role === "assistant"
                 ? parseFormatSuggestion(m.content)
                 : { suggestion: null as string | null, textContent: m.content };
-            const suggestionShort = suggestion ? displayFormatSuggestionLabel(suggestion) : "";
+            const { suggestion, textContent: parsedBody } = parsed;
+            const textContent =
+              m.role === "assistant" && suggestion && !parsedBody.trim()
+                ? `Here’s the suggested addition for your brief (no separate summary was included before the format tag):\n\n${suggestion}`
+                : parsedBody;
             return (
               <div
                 key={i}
@@ -300,17 +304,16 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                     </div>
                   ) : null}
                   {m.role === "assistant" && suggestion && onAcceptFormatSuggestion ? (
-                    <div
-                      className="rounded-lg border border-amber-200 bg-amber-50 p-3"
-                      title={suggestion !== suggestionShort ? suggestion : undefined}
-                    >
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
                       <div className="flex items-start gap-2">
                         <span className="text-amber-600" aria-hidden>
                           💡
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-amber-800">Suggested format change</p>
-                          <p className="mt-1 text-sm text-amber-800">{suggestionShort}</p>
+                          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-amber-900">
+                            {suggestion}
+                          </p>
                           <div className="mt-3 flex flex-wrap items-center gap-2">
                             {!acceptedSuggestions.has(suggestion) ? (
                               <>

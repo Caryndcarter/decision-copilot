@@ -158,10 +158,10 @@ function removeEchoedFormatProse(prose: string, formatInner: string): string {
 
   if (parts.length === 1) {
     const single = normalizeLoose(parts[0]);
-    const echo =
-      single === b ||
-      (single.length >= 40 && b.length >= 40 && (single.includes(b.slice(0, 48)) || b.includes(single.slice(0, 48))));
-    return echo ? "" : prose;
+    // Only drop a lone paragraph if it is essentially the same text as the tag (Gemini/OpenAI sometimes
+    // repeat the format line as the whole message). Do not use substring overlap — that wipes real 1-para explanations.
+    if (single === b) return "";
+    return prose;
   }
 
   const lastRaw = parts[parts.length - 1];
@@ -170,7 +170,9 @@ function removeEchoedFormatProse(prose: string, formatInner: string): string {
 
   const echo =
     last === b ||
-    (last.length >= 40 && b.length >= 40 && (last.includes(b.slice(0, 45)) || b.includes(last.slice(0, 45))));
+    (last.length >= 50 &&
+      b.length >= 50 &&
+      (last.startsWith(b.slice(0, 50)) || b.startsWith(last.slice(0, 50))));
   if (echo) {
     return parts.slice(0, -1).join("\n\n").trim();
   }
