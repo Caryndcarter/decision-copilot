@@ -20,29 +20,51 @@ async function runLensesForVariant(
   return [risk, reversibility, people];
 }
 
-/**
- * Generate a user-friendly label from the format instruction
- */
-function generateVariantLabel(formatInstruction: string): string {
-  // Try to extract key concept from instruction
-  const instruction = formatInstruction.toLowerCase();
+const VARIANT_TAB_LABEL_MAX = 56;
 
-  if (instruction.includes("timeline")) return "With Timeline";
-  if (instruction.includes("cost")) return "With Cost Breakdown";
-  if (instruction.includes("stakeholder") && instruction.includes("communication")) return "With Communication Plan";
-  if (instruction.includes("risk") && instruction.includes("mitigation")) return "With Risk Playbook";
-  if (instruction.includes("metric") || instruction.includes("success")) return "With Success Metrics";
-  if (instruction.includes("contingenc")) return "With Contingency Plans";
-  if (instruction.includes("comparison") || instruction.includes("matrix")) return "With Comparison Matrix";
-
-  // Fallback: short tab label (full instruction stays on variant.format_instruction)
-  const t = formatInstruction.trim();
-  const maxLen = 72;
+function truncateTabLabel(s: string, maxLen: number): string {
+  const t = s.trim().replace(/^#+\s*/, "").trim();
   if (t.length <= maxLen) return t;
   const cut = t.slice(0, maxLen - 1);
   const lastSpace = cut.lastIndexOf(" ");
   const base = lastSpace > maxLen * 0.45 ? cut.slice(0, lastSpace) : cut;
   return `${base}…`;
+}
+
+/**
+ * Heuristic tab label from the user's format instruction (fallback only).
+ * Uses word boundaries so substrings like "cost" inside unrelated words don't win,
+ * and "timeline" doesn't steal labels when the request is really a worksheet/matrix.
+ */
+function labelFromFormatInstruction(formatInstruction: string): string {
+  const instruction = formatInstruction.toLowerCase();
+
+  if (/\bworksheet\b/.test(instruction) || /\btier\b.*\brisk\b|\brisk\b.*\btier\b/.test(instruction)) {
+    return truncateTabLabel(formatInstruction.trim(), VARIANT_TAB_LABEL_MAX);
+  }
+  if (/\bcommunication\b/.test(instruction) && /\bplan\b/.test(instruction)) return "With Communication Plan";
+  if (/\bstakeholder\b/.test(instruction) && /\bcommunication\b/.test(instruction)) return "With Communication Plan";
+  if (/\bcomparison\b/.test(instruction) || /\bmatrix\b/.test(instruction)) return "With Comparison Matrix";
+  if (/\bcost\b/.test(instruction) && /\b(breakdown|model|estimate)\b/.test(instruction)) return "With Cost Breakdown";
+  if (/\bcontingenc/.test(instruction)) return "With Contingency Plans";
+  if (/\brisk\b/.test(instruction) && /\bmitigation\b/.test(instruction)) return "With Risk Playbook";
+  if (/\bmetric\b/.test(instruction) || /\bsuccess\b.*\bmetric\b|\bmetric\b.*\bsuccess\b/.test(instruction)) {
+    return "With Success Metrics";
+  }
+  if (/\btimeline\b/.test(instruction) || /\bmilestone\b/.test(instruction)) return "With Timeline";
+
+  return truncateTabLabel(formatInstruction.trim(), VARIANT_TAB_LABEL_MAX);
+}
+
+/**
+ * Tab label: prefer the brief's actual section heading (matches what the user sees inside the variant).
+ */
+function generateVariantLabel(formatInstruction: string, customSectionHeading?: string): string {
+  const h = customSectionHeading?.trim().replace(/^#+\s*/, "").trim();
+  if (h && h.length > 0 && !/^decision brief$/i.test(h) && !/^additional section$/i.test(h)) {
+    return truncateTabLabel(h, VARIANT_TAB_LABEL_MAX);
+  }
+  return labelFromFormatInstruction(formatInstruction);
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -113,10 +135,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       };
     }
 
+    const firstSectionHeading = brief.custom_sections?.[0]?.heading?.trim();
+
     // Create the variant (explicit copy so custom_sections serializes reliably)
     const variant: RunVariant = {
       variant_id: uuid(),
-      label: generateVariantLabel(format_instruction.trim()),
+      label: generateVariantLabel(format_instruction.trim(), firstSectionHeading),
       format_instruction: format_instruction.trim(),
       lens_outputs: lensOutputs,
       decision_brief: {
