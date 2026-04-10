@@ -97,6 +97,7 @@ export const ResearchOutputPanel = forwardRef<ResearchOutputPanelHandle, Researc
                   key={c.research_id}
                   id={`research-completion-${c.research_id}`}
                   title={primary}
+                  titleClassName="text-sm font-semibold normal-case tracking-tight text-slate-800"
                   subtitle={subtitle}
                   open={openMap[c.research_id] ?? false}
                   onOpenChange={(v) => setOpenMap((prev) => ({ ...prev, [c.research_id]: v }))}

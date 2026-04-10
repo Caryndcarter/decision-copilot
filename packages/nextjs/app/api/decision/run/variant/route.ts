@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRun, replaceRun } from "@/lib/db/runs";
 import { runRiskLens, runReversibilityLens, runPeopleLens } from "@/lenses";
 import { runBriefSynthesis } from "@/lenses/brief";
-import type { DecisionRunResult, RunVariant, LensOutput, DecisionBrief, LLMProviderName } from "@/types/decision";
+import type { DecisionRunResult, RunVariant, LensOutput, LLMProviderName } from "@/types/decision";
+import { resolveVariantFormatInstruction, sanitizeFormatSuggestionForDisplay } from "@/lib/suggest-format-tag";
 import { v4 as uuid } from "uuid";
 
 /**
@@ -48,16 +49,38 @@ function headingSoundsLikeTimeline(h: string): boolean {
   return /\b(timeline|milestones?|phased?\s+(roadmap|rollout)|gantt|quarterly\s+roadmap)\b/i.test(h);
 }
 
+function stripInlineMarkdown(s: string): string {
+  return s
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
+}
+
+/** Model-written section titles that read like chat (“I’ll create…”) are poor tab labels — use the format phrase. */
+function headingLooksConversational(h: string): boolean {
+  const plain = stripInlineMarkdown(h.replace(/^#+\s*/, "").trim());
+  if (plain.length < 10) return false;
+  return (
+    /^(i['']?ll|i will|let me|here['']s|here is|this will|i can|i could|we(['']ll| will))\b/i.test(plain) ||
+    /^(i['']?ll|i will)\s+create\b/i.test(plain) ||
+    /^creating\s+(a|an|the)\b/i.test(plain) ||
+    /^i['']?d\s+like\s+to\b/i.test(plain) ||
+    /^sure[,!]?\s/i.test(plain)
+  );
+}
+
 /**
  * Heuristic tab label from the user's format instruction (fallback only).
  * Uses word boundaries so substrings like "cost" inside unrelated words don't win,
  * and "timeline" doesn't steal labels when the request is really a worksheet/matrix.
  */
 function labelFromFormatInstruction(formatInstruction: string): string {
-  const instruction = formatInstruction.toLowerCase();
+  const cleaned = sanitizeFormatSuggestionForDisplay(formatInstruction);
+  const instruction = cleaned.toLowerCase();
 
-  if (formatSuggestsWorksheetOrClassification(formatInstruction)) {
-    return truncateTabLabel(formatInstruction.trim(), VARIANT_TAB_LABEL_MAX);
+  if (formatSuggestsWorksheetOrClassification(cleaned)) {
+    return truncateTabLabel(cleaned, VARIANT_TAB_LABEL_MAX);
   }
   if (/\bcommunication\b/.test(instruction) && /\bplan\b/.test(instruction)) return "With Communication Plan";
   if (/\bstakeholder\b/.test(instruction) && /\bcommunication\b/.test(instruction)) return "With Communication Plan";
@@ -70,7 +93,7 @@ function labelFromFormatInstruction(formatInstruction: string): string {
   }
   if (/\btimeline\b/.test(instruction) || /\bmilestone\b/.test(instruction)) return "With Timeline";
 
-  return truncateTabLabel(formatInstruction.trim(), VARIANT_TAB_LABEL_MAX);
+  return truncateTabLabel(cleaned, VARIANT_TAB_LABEL_MAX);
 }
 
 /**
@@ -79,12 +102,16 @@ function labelFromFormatInstruction(formatInstruction: string): string {
  * use the format instruction so the chip matches intent (common with EU AI Act / tiering asks).
  */
 function generateVariantLabel(formatInstruction: string, customSectionHeading?: string): string {
-  const h = customSectionHeading?.trim().replace(/^#+\s*/, "").trim();
-  if (h && h.length > 0 && !/^decision brief$/i.test(h) && !/^additional section$/i.test(h)) {
-    if (headingSoundsLikeTimeline(h) && formatSuggestsWorksheetOrClassification(formatInstruction)) {
+  const hRaw = customSectionHeading?.trim().replace(/^#+\s*/, "").trim();
+  if (hRaw && hRaw.length > 0 && !/^decision brief$/i.test(hRaw) && !/^additional section$/i.test(hRaw)) {
+    if (headingLooksConversational(hRaw)) {
       return labelFromFormatInstruction(formatInstruction);
     }
-    return truncateTabLabel(h, VARIANT_TAB_LABEL_MAX);
+    if (headingSoundsLikeTimeline(hRaw) && formatSuggestsWorksheetOrClassification(formatInstruction)) {
+      return labelFromFormatInstruction(formatInstruction);
+    }
+    const hDisplay = stripInlineMarkdown(hRaw);
+    return truncateTabLabel(hDisplay, VARIANT_TAB_LABEL_MAX);
   }
   return labelFromFormatInstruction(formatInstruction);
 }
@@ -100,7 +127,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!run_id?.trim()) {
       return NextResponse.json({ error: "run_id is required" }, { status: 400 });
     }
-    if (!format_instruction?.trim()) {
+    const formatInstructionResolved = resolveVariantFormatInstruction(format_instruction ?? "");
+    if (!formatInstructionResolved) {
       return NextResponse.json({ error: "format_instruction is required" }, { status: 400 });
     }
 
@@ -128,14 +156,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const lensOutputs = await runLensesForVariant(run, provider);
 
     // Run brief synthesis with format instruction
-    const formatInstructionTrimmed = format_instruction.trim();
-    console.log("[Variant] Creating variant with format instruction:", formatInstructionTrimmed);
+    console.log("[Variant] Creating variant with format instruction:", formatInstructionResolved);
     let brief = await runBriefSynthesis(
       run.intake,
       lensOutputs,
       run.clarifications,
       provider,
-      formatInstructionTrimmed
+      formatInstructionResolved
     );
     console.log("[Variant] Brief custom_sections:", brief.custom_sections);
 
@@ -150,7 +177,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ...brief,
         custom_sections: [
           {
-            heading: formatInstructionTrimmed.length > 60 ? formatInstructionTrimmed.slice(0, 60) + "…" : formatInstructionTrimmed,
+            heading:
+              formatInstructionResolved.length > 60
+                ? formatInstructionResolved.slice(0, 60) + "…"
+                : formatInstructionResolved,
             content: "This section is based on your request. The content could not be generated automatically—consider editing the brief to add the details.",
           },
         ],
@@ -162,8 +192,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Create the variant (explicit copy so custom_sections serializes reliably)
     const variant: RunVariant = {
       variant_id: uuid(),
-      label: generateVariantLabel(format_instruction.trim(), firstSectionHeading),
-      format_instruction: format_instruction.trim(),
+      label: generateVariantLabel(formatInstructionResolved, firstSectionHeading),
+      format_instruction: formatInstructionResolved,
       lens_outputs: lensOutputs,
       decision_brief: {
         ...brief,

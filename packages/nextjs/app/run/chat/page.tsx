@@ -1067,9 +1067,9 @@ export function ChatContent() {
                                 scrollToResearchOutputPanel();
                               }}
                             >
-                              <span className="text-sm font-medium text-slate-800">{primary}</span>
+                              <span className="text-sm font-semibold text-slate-800">{primary}</span>
                               {secondary ? (
-                                <span className="text-xs text-slate-500">{secondary}</span>
+                                <span className="text-xs font-normal text-slate-500">{secondary}</span>
                               ) : null}
                               <span className="text-xs text-slate-500">
                                 {new Date(r.completed_at).toLocaleString(undefined, {

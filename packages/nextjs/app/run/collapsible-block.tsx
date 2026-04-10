@@ -11,6 +11,8 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 export function CollapsibleBlock({
   id,
   title,
+  /** Override default uppercase section-title style (e.g. research task topic titles). */
+  titleClassName,
   subtitle,
   defaultOpen = true,
   open: openProp,
@@ -24,6 +26,7 @@ export function CollapsibleBlock({
 }: {
   id?: string;
   title: string;
+  titleClassName?: string;
   subtitle?: ReactNode;
   defaultOpen?: boolean;
   /** Controlled open state; when set, `defaultOpen` is only used for the initial unmount path */
@@ -58,7 +61,13 @@ export function CollapsibleBlock({
   const headerInner = (
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</span>
+        <span
+          className={
+            titleClassName ?? "text-sm font-semibold uppercase tracking-wide text-slate-600"
+          }
+        >
+          {title}
+        </span>
         {badge}
       </div>
       {subtitle ? <div className="mt-0.5 text-xs font-normal normal-case text-slate-500">{subtitle}</div> : null}

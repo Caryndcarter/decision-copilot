@@ -89,6 +89,23 @@ function extractUnbracketedSuggestFormat(normalized: string): string | null {
   return text.length > 2 ? text : null;
 }
 
+/**
+ * Normalize what the client sends for variant creation: inner `[SUGGEST_FORMAT: …]` when present,
+ * else unbracketed tag line, else trimmed raw text.
+ */
+export function resolveVariantFormatInstruction(raw: string): string {
+  const s = normalizeSuggestFormatSource(raw ?? "");
+  const span = extractSuggestFormatSpan(s);
+  if (span?.inner?.trim()) {
+    return span.inner.replace(/\s+/g, " ").trim();
+  }
+  const u = extractUnbracketedSuggestFormat(s);
+  if (u?.trim()) {
+    return u.replace(/\s+/g, " ").trim();
+  }
+  return (raw ?? "").replace(/\s+/g, " ").trim();
+}
+
 /** For reflect API: null means [NO_SUGGESTION] or empty. */
 export function parseReflectionSuggestion(raw: string): string | null {
   const s = normalizeSuggestFormatSource(raw);

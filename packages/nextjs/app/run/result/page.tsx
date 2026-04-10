@@ -541,8 +541,10 @@ function RunResultContent() {
                 return (
                   <div key={rc.research_id} className="rounded-md border border-violet-100 bg-slate-50/60 p-4">
                     <div className="mb-3">
-                      <p className="text-sm font-semibold text-slate-800">{primary}</p>
-                      {secondary ? <p className="mt-0.5 text-xs text-slate-500">{secondary}</p> : null}
+                      <p className="text-sm font-semibold leading-snug text-slate-800">{primary}</p>
+                      {secondary ? (
+                        <p className="mt-1 text-xs font-normal text-slate-500">{secondary}</p>
+                      ) : null}
                     </div>
                     <div className="space-y-4">
                       {hasMain && <ResearchMarkdown source={rc.main_answer!} />}

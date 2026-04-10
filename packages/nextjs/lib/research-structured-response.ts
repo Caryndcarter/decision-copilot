@@ -202,8 +202,8 @@ export function researchCompletionSummaryLine(c: ResearchCompletion): string | u
 }
 
 /**
- * For dropdowns and Research output headers: short summary is always the title line when present;
- * the topic label / model title is the subtitle below. If there is no summary, fall back to the heading only.
+ * For dropdowns and Research output headers: topic label / model title is the main line;
+ * one-line summary (when present and distinct) is the smaller secondary line below.
  */
 export function researchCompletionNavLines(c: ResearchCompletion): {
   primary: string;
@@ -216,8 +216,8 @@ export function researchCompletionNavLines(c: ResearchCompletion): {
     const norm = (s: string) => s.replace(/\s+/g, " ").toLowerCase();
     const same = heading.length > 0 && norm(summary) === norm(heading);
     return {
-      primary: summary,
-      secondary: !same ? heading : undefined,
+      primary: heading || summary,
+      secondary: !same ? summary : undefined,
     };
   }
 
