@@ -111,6 +111,27 @@ const CUSTOM_SECTION_REPAIR_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+export interface BriefSynthesisPromptOptions {
+  /**
+   * Optional appendices from the last published brief (e.g. before re-running clarification).
+   * The model may omit any that are no longer warranted, revise headings/content, or add new ones (max 3 total).
+   */
+  priorCustomSections?: { heading: string; content: string }[];
+}
+
+/** Prior appendix bodies for a revise pass (bounded for prompt size). */
+function formatPriorAppendicesForRevise(
+  sections: { heading: string; content: string }[],
+  maxPerSection = 4500
+): string {
+  return sections
+    .map((s, i) => {
+      const h = s.heading?.trim() || `Appendix ${i + 1}`;
+      return `### ${h}\n\n${truncateForPrompt(s.content ?? "", maxPerSection)}`;
+    })
+    .join("\n\n---\n\n");
+}
+
 /** Shared formatting for brief synthesis and decision title generation. */
 export function formatLensOutputs(lensOutputs: LensOutput[]): string {
   const parts: string[] = [];
@@ -176,12 +197,17 @@ export function buildBriefPrompt(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
   clarifications: Clarification[] = [],
-  formatInstruction?: string
+  formatInstruction?: string,
+  promptOpts?: BriefSynthesisPromptOptions
 ): LLMMessage[] {
   const lensBlock = formatLensOutputs(lensOutputs);
   const clarBlock = formatClarifications(clarifications);
   const fmt = formatInstruction?.trim();
   const proactiveAppendix = clarifications.length > 0 && !fmt;
+  const priorCustomSections = (promptOpts?.priorCustomSections ?? [])
+    .filter((s) => s.heading?.trim() && s.content?.trim())
+    .slice(0, 3);
+  const hasPriorAppendices = proactiveAppendix && priorCustomSections.length > 0;
 
   const baseInstructions = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
 
@@ -202,7 +228,13 @@ Rules for each appendix you add:
 - Non-redundant: do **not** paste or lightly rephrase the recommendation; add a distinct lens on the decision.
 - Substantive markdown in \`content\`: blank lines between blocks; ## and ### for subheadings; bullets or numbered lists; **bold** where helpful; tables when comparing options.
 - Each \`heading\` is a short, specific title (not generic like "Notes" or "Additional information").
-If nothing meets that bar, return \`custom_sections: []\`.`
+If nothing meets that bar, return \`custom_sections: []\`.${
+        hasPriorAppendices
+          ? `
+
+**Prior appendices (same run — user may have edited answers before this regeneration):** If the user message includes a section "Prior optional appendices from the last brief", those were optional sections from the **previous** version of this brief. Re-evaluate them against the **new** lens analyses and follow-up answers. You may **drop** any appendix entirely (omit it from \`custom_sections\`) if it is redundant, outdated, or no longer justified; merge any still-useful points into summary, key_considerations, or next_steps instead of duplicating. You may **revise** a kept appendix (new heading/content). You may **add** new appendices only if they meet the same bar as above. Your output may contain **fewer** appendices than before, including none.`
+          : ""
+      }`
     : "";
 
   const formatInstructionBlock = fmt
@@ -233,13 +265,21 @@ ${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
 ## Lens analyses
 
 ${lensBlock}
-${clarBlock}
+${clarBlock}${
+    hasPriorAppendices
+      ? `\n\n## Prior optional appendices (from the last brief on this run)\n\n${formatPriorAppendicesForRevise(
+          priorCustomSections
+        )}\n\nRe-evaluate each appendix above: only include entries in your output \`custom_sections\` that still warrant a separate section after the updated answers and lens analyses. You may return \`[]\` if everything important now belongs in the core fields only.`
+      : ""
+  }
 
 Produce the decision brief (title, summary, recommendation, key_considerations, next_steps, custom_sections). The next_steps array MUST contain at least 3 non-empty strings before you finish.${
     fmt
       ? " The custom_sections array MUST contain exactly ONE object with non-empty heading and substantive content (not a placeholder)."
       : proactiveAppendix
-        ? " The custom_sections array MUST be either [] OR contain 1–3 objects (never more than 3), each with non-empty heading and substantive content; omit filler."
+        ? hasPriorAppendices
+          ? " The custom_sections array may be [] (drop all prior appendices if warranted), or up to 3 objects (revised, new, or a mix); each included object must have non-empty heading and substantive content; do not keep a prior appendix unchanged if the substance should change given the new inputs."
+          : " The custom_sections array MUST be either [] OR contain 1–3 objects (never more than 3), each with non-empty heading and substantive content; omit filler."
         : " The custom_sections array MUST be exactly [] (empty)."
   }`;
 
@@ -549,7 +589,7 @@ Output (all fields required; arrays must not be empty where noted):
 - recommendation: clear next move for the decision-maker
 - key_considerations: 3-7 items
 - next_steps: **at least 3** concrete verb-led actions; ground them in lenses, research, variants, and standard appendices as relevant
-- custom_sections: Prefer []. You MAY output **at most 3** appendices only if consolidating cross-sources still helps (e.g. merged criteria table). Never duplicate the standard appendices verbatim without synthesis—integrate and cite ideas in the core fields first.
+- custom_sections: Prefer []. You MAY output **at most 3** appendices only if consolidating cross-sources still helps (e.g. merged criteria table). Never duplicate the standard appendices verbatim without synthesis—integrate and cite ideas in the core fields first. Returning **[]** is correct when all substance from prior appendices has been woven into summary, recommendation, key_considerations, and next_steps—treat that as intentionally **dropping** redundant separate sections.
 
 Be specific to this decision. Avoid generic filler.`;
 
@@ -639,13 +679,15 @@ export async function runBriefSynthesis(
   lensOutputs: LensOutput[],
   clarifications: Clarification[] = [],
   provider: LLMProvider = "openai",
-  formatInstruction?: string
+  formatInstruction?: string,
+  promptOpts?: BriefSynthesisPromptOptions
 ): Promise<DecisionBrief> {
-  const messages = buildBriefPrompt(intake, lensOutputs, clarifications, formatInstruction);
+  const messages = buildBriefPrompt(intake, lensOutputs, clarifications, formatInstruction, promptOpts);
 
   const largeBriefPayload =
     Boolean(formatInstruction?.trim()) ||
-    (clarifications.length > 0 && !formatInstruction?.trim());
+    (clarifications.length > 0 && !formatInstruction?.trim()) ||
+    Boolean(promptOpts?.priorCustomSections?.length);
 
   const response = await getClient(provider).run(messages, {
     schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,

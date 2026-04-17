@@ -70,6 +70,24 @@ function setStoredSnapshot(run_id: string, questions: LensQuestion[], answers: C
   }
 }
 
+function removeStoredSnapshot(run_id: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = sessionStorage.getItem(CLARIFICATION_SNAPSHOT_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, { questions: LensQuestion[]; answers: ClarificationAnswersMap }>;
+    if (!(run_id in map)) return;
+    delete map[run_id];
+    if (Object.keys(map).length === 0) {
+      sessionStorage.removeItem(CLARIFICATION_SNAPSHOT_KEY);
+    } else {
+      sessionStorage.setItem(CLARIFICATION_SNAPSHOT_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function questionKey(q: { lens: string; question_id: string }) {
   return `${q.lens}-${q.question_id}`;
 }
@@ -493,6 +511,8 @@ export function ChatContent() {
   const [createdVariantFromBlock, setCreatedVariantFromBlock] = useState(false);
   const [deleteVariantConfirm, setDeleteVariantConfirm] = useState<{ variantId: string; label: string } | null>(null);
   const [deleteVariantError, setDeleteVariantError] = useState<string | null>(null);
+  const [deleteRunConfirm, setDeleteRunConfirm] = useState<{ run_id: string; label: string } | null>(null);
+  const [deleteRunError, setDeleteRunError] = useState<string | null>(null);
   // Track current brief (including unsaved edits) for chat context
   const [currentBrief, setCurrentBrief] = useState<DecisionBrief | null>(null);
   const [synthesis, setSynthesis] = useState<ProviderSynthesis | null>(null);
@@ -962,6 +982,48 @@ export function ChatContent() {
     }
   }
 
+  async function executeDeleteRun() {
+    const pending = deleteRunConfirm;
+    if (!pending || !result?.decision_id) return;
+    const { run_id: targetId } = pending;
+    const wasCurrent = result.run_id === targetId;
+    const decisionId = result.decision_id;
+    try {
+      const res = await fetch("/api/decision/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "delete_run", run_id: targetId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteRunConfirm(null);
+        setDeleteRunError(data.error || "Failed to delete analysis");
+        return;
+      }
+      removeStoredSnapshot(targetId);
+      setDeleteRunConfirm(null);
+
+      const listRes = await fetch(`/api/decision/run?decision_id=${encodeURIComponent(decisionId)}`);
+      const listData = await listRes.json();
+      const runs: DecisionRunResult[] = listRes.ok && Array.isArray(listData.runs) ? listData.runs : [];
+      setOtherRuns(runs);
+
+      if (wasCurrent) {
+        if (typeof window !== "undefined") {
+          sessionStorage.removeItem(RUN_RESULT_KEY);
+        }
+        if (runs.length > 0) {
+          router.push(`/run/chat?run_id=${runs[0].run_id}`);
+        } else {
+          router.push("/intake");
+        }
+      }
+    } catch {
+      setDeleteRunConfirm(null);
+      setDeleteRunError("Failed to delete analysis");
+    }
+  }
+
   /** Matches POST /variant and reflect APIs — not during clarification or other interim states. */
   const canCreateVariants = result.status === "complete" || result.status === "pending_brief";
 
@@ -1068,10 +1130,10 @@ export function ChatContent() {
                       {runHeadline(result)}
                     </li>
                     {runsForDropdown.map((r) => (
-                      <li key={r.run_id}>
+                      <li key={r.run_id} className="flex items-stretch border-b border-slate-100 last:border-0">
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`block px-3 py-2.5 text-left hover:bg-slate-50 ${
+                          className={`min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-slate-50 ${
                             r.run_id === result.run_id ? "bg-sky-50" : ""
                           }`}
                           onClick={() => setPostureDropdownOpen(false)}
@@ -1101,6 +1163,18 @@ export function ChatContent() {
                             {r.status.replace(/_/g, " ")}
                           </p>
                         </Link>
+                        <button
+                          type="button"
+                          className="shrink-0 self-center px-2.5 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                          aria-label={`Delete analysis: ${runShortChromeLabel(r)}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setDeleteRunConfirm({ run_id: r.run_id, label: runShortChromeLabel(r) });
+                            setPostureDropdownOpen(false);
+                          }}
+                        >
+                          Delete
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -1894,6 +1968,25 @@ export function ChatContent() {
         title="Couldn’t delete variant"
         body={deleteVariantError ?? ""}
         onClose={() => setDeleteVariantError(null)}
+      />
+      <ConfirmModal
+        open={deleteRunConfirm !== null}
+        title="Delete this analysis?"
+        body={
+          deleteRunConfirm
+            ? `Delete “${deleteRunConfirm.label}”? This removes the run and its chat history for this decision. This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setDeleteRunConfirm(null)}
+        onConfirm={executeDeleteRun}
+      />
+      <AlertModal
+        open={deleteRunError !== null}
+        title="Couldn’t delete analysis"
+        body={deleteRunError ?? ""}
+        onClose={() => setDeleteRunError(null)}
       />
     </main>
   );

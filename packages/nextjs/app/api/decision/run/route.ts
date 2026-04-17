@@ -21,7 +21,7 @@ import { runReversibilityLens } from "@/lenses/reversibility";
 import { runPeopleLens } from "@/lenses/people";
 import { runBriefSynthesis } from "@/lenses/brief";
 import { runDecisionTitle } from "@/lenses/decision-title";
-import { getRun, getRunsByDecisionId, insertRun, replaceRun } from "@/lib/db/runs";
+import { getRun, getRunsByDecisionId, insertRun, replaceRun, deleteRun } from "@/lib/db/runs";
 
 // ============================================
 // Request Types
@@ -81,6 +81,11 @@ interface DeleteVariantRequest {
   variant_id: string;
 }
 
+interface DeleteRunRequest {
+  type: "delete_run";
+  run_id: string;
+}
+
 /** Replace answers on the latest clarification round, then re-run lenses + brief (same as first clarification submit). */
 interface ReapplyClarificationRequest {
   type: "reapply_clarification";
@@ -96,7 +101,8 @@ type RunRequest =
   | UpdateBriefRequest
   | RerunPostureRequest
   | RerunProviderRequest
-  | DeleteVariantRequest;
+  | DeleteVariantRequest
+  | DeleteRunRequest;
 
 // ============================================
 // Validation
@@ -194,9 +200,10 @@ async function synthesizeBrief(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
   clarifications: Clarification[] = [],
-  provider: LLMProviderName = "openai"
+  provider: LLMProviderName = "openai",
+  briefOpts?: { priorCustomSections?: { heading: string; content: string }[] }
 ): Promise<DecisionBrief> {
-  return runBriefSynthesis(intake, lensOutputs, clarifications, provider);
+  return runBriefSynthesis(intake, lensOutputs, clarifications, provider, undefined, briefOpts);
 }
 
 function isStubBrief(brief: DecisionBrief): boolean {
@@ -312,11 +319,13 @@ export async function POST(request: NextRequest) {
       return handleRerunProvider(body);
     } else if (body.type === "delete_variant") {
       return handleDeleteVariant(body);
+    } else if (body.type === "delete_run") {
+      return handleDeleteRun(body);
     } else {
       return NextResponse.json(
         {
           error:
-            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', or 'delete_variant'",
+            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', 'delete_variant', or 'delete_run'",
         },
         { status: 400 }
       );
@@ -421,6 +430,9 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
 /** Re-run all lenses and synthesize brief using current `existingRun.clarifications`. Mutates `existingRun`. */
 async function runLensesAndBriefFromClarifications(existingRun: DecisionRunResult): Promise<void> {
   const provider = existingRun.llm_provider ?? "openai";
+  const priorCustomSections = existingRun.decision_brief?.custom_sections?.filter(
+    (s) => s.heading?.trim() && s.content?.trim()
+  );
   try {
     console.log("[Clarification] Running lenses with provider:", provider);
     const lens_outputs = await runLenses(existingRun.intake, existingRun.clarifications, provider);
@@ -429,7 +441,8 @@ async function runLensesAndBriefFromClarifications(existingRun: DecisionRunResul
       existingRun.intake,
       lens_outputs,
       existingRun.clarifications,
-      provider
+      provider,
+      priorCustomSections?.length ? { priorCustomSections } : undefined
     );
     console.log("[Clarification] Brief synthesis complete");
     const stableTitle = existingRun.decision_title?.trim();
@@ -641,6 +654,22 @@ async function handleDeleteVariant(req: DeleteVariantRequest): Promise<NextRespo
   await replaceRun(req.run_id.trim(), existingRun);
 
   return NextResponse.json(existingRun);
+}
+
+async function handleDeleteRun(req: DeleteRunRequest): Promise<NextResponse> {
+  if (!req.run_id?.trim()) {
+    return NextResponse.json({ error: "run_id is required" }, { status: 400 });
+  }
+  const id = req.run_id.trim();
+  const existing = await getRun(id);
+  if (!existing) {
+    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  }
+  const removed = await deleteRun(id);
+  if (!removed) {
+    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true as const, decision_id: existing.decision_id });
 }
 
 /** One new run: new posture (intake), same decision, merged clarification UX from source run. */

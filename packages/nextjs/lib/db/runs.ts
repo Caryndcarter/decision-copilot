@@ -71,3 +71,13 @@ export async function replaceRun(run_id: string, result: DecisionRunResult): Pro
     { $set: { ...result, updatedAt: new Date() } }
   );
 }
+
+/** Remove a run by id. Returns true if a document was removed. */
+export async function deleteRun(run_id: string): Promise<boolean> {
+  const connected = await ensureConnection();
+  if (!connected) {
+    return memoryStore.delete(run_id);
+  }
+  const res = await database.getCollection(COLLECTION).deleteOne({ run_id });
+  return res.deletedCount > 0;
+}
