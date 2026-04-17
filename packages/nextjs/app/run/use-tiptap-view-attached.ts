@@ -1,7 +1,7 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 /**
  * True once EditorContent has attached the ProseMirror view. Accessing `editor.view` before then
@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 export function useTiptapViewAttached(editor: Editor | null): boolean {
   const [attached, setAttached] = useState(false);
 
-  useEffect(() => {
+  /** useLayoutEffect so "attached" resets before child useEffects run (avoids stale true after editor swap). */
+  useLayoutEffect(() => {
     setAttached(false);
     if (!editor || editor.isDestroyed) return;
 

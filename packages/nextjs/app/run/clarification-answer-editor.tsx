@@ -105,8 +105,14 @@ export const ClarificationAnswerEditor = forwardRef<
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!mounted || !editor || !viewAttached) return;
-    const editorDom = editor.view.dom as HTMLElement;
+    if (!mounted || !editor || editor.isDestroyed || !viewAttached) return;
+    let editorDom: HTMLElement;
+    try {
+      editorDom = editor.view.dom as HTMLElement;
+    } catch {
+      return;
+    }
+    if (!editorDom) return;
     const focus = (e: MouseEvent) => {
       if (!editorDom.contains(e.target as Node)) return;
       if (!editor.isDestroyed) {
