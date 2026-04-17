@@ -172,7 +172,7 @@ function RunResultContent() {
   if (missing) {
     return (
       <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
+        <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
           <div className="mx-auto max-w-3xl px-6 py-4">
             <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
           </div>
@@ -182,7 +182,7 @@ function RunResultContent() {
             {loadError ?? "No run result in this session. Start from the intake form."}
           </p>
           <p className="mt-6">
-            <Link href="/intake" className="text-sky-600 underline hover:text-sky-700">
+            <Link href="/intake" className="text-indigo-600 underline hover:text-indigo-700">
               Go to intake →
             </Link>
           </p>
@@ -194,7 +194,7 @@ function RunResultContent() {
   if (result === null) {
     return (
       <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
+        <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
           <div className="mx-auto max-w-3xl px-6 py-4">
             <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
           </div>
@@ -257,7 +257,7 @@ function RunResultContent() {
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm print:static print:shadow-none print:border-none">
+      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm print:static print:shadow-none print:border-none">
         <div className="mx-auto max-w-3xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-xl font-semibold text-slate-900">
             Decision analysis{" "}
@@ -268,7 +268,7 @@ function RunResultContent() {
               <button
                 type="button"
                 onClick={() => setPostureDropdownOpen((o) => !o)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
               >
@@ -283,7 +283,7 @@ function RunResultContent() {
                       <li key={r.run_id}>
                         <Link
                           href={`/run/result?run_id=${r.run_id}`}
-                          className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-sky-50 font-medium text-sky-800" : "text-slate-700 hover:bg-slate-50"}`}
+                          className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-indigo-50 font-medium text-indigo-800" : "text-slate-700 hover:bg-slate-50"}`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
                           {runShortChromeLabel(r)}
@@ -297,7 +297,7 @@ function RunResultContent() {
             </div>
             <Link
               href={`/run/chat${result.run_id ? `?run_id=${result.run_id}` : ""}`}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
             >
               Chat view
             </Link>
@@ -313,13 +313,13 @@ function RunResultContent() {
                 window.addEventListener("afterprint", () => { document.title = prev; }, { once: true });
                 window.print();
               }}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
             >
               Download PDF
             </button>
             <Link
               href="/intake"
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
             >
               New intake
             </Link>
@@ -345,7 +345,7 @@ function RunResultContent() {
                   id="rerun-posture-result"
                   value={availablePostures.includes(rerunPosture) ? rerunPosture : availablePostures[0]}
                   onChange={(e) => setRerunPosture(e.target.value as Posture)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   {availablePostures.map((p) => (
                     <option key={p} value={p}>{runPostureLabel(p)}</option>
@@ -362,7 +362,7 @@ function RunResultContent() {
                     value={rerunLeaningDirection}
                     onChange={(e) => setRerunLeaningDirection(e.target.value)}
                     placeholder="e.g. Option A"
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
                 </div>
               )}
@@ -372,7 +372,7 @@ function RunResultContent() {
                     type="checkbox"
                     checked={rerunAllProviders}
                     onChange={(e) => setRerunAllProviders(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   <span>
                     <span className="font-medium">All providers (simultaneous)</span>
@@ -392,7 +392,7 @@ function RunResultContent() {
                 type="button"
                 onClick={handleRerunPosture}
                 disabled={rerunSubmitting || availablePostures.length === 0 || (rerunPosture === "pressure_test" && !rerunLeaningDirection.trim())}
-                className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {rerunSubmitting ? "Running…" : rerunAllProviders ? "Run all providers" : "Run analysis"}
               </button>
@@ -414,7 +414,7 @@ function RunResultContent() {
                 }}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   activeVariantId === null
-                    ? "bg-sky-600 text-white"
+                    ? "bg-indigo-600 text-white"
                     : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -425,7 +425,7 @@ function RunResultContent() {
                   key={v.variant_id}
                   className={`inline-flex items-stretch overflow-hidden rounded-md border shadow-sm ${
                     activeVariantId === v.variant_id
-                      ? "border-sky-600 ring-1 ring-sky-600"
+                      ? "border-indigo-600 ring-1 ring-indigo-600"
                       : "border-slate-300"
                   }`}
                 >
@@ -440,7 +440,7 @@ function RunResultContent() {
                     }}
                     className={`px-3 py-1.5 text-sm font-medium ${
                       activeVariantId === v.variant_id
-                        ? "bg-sky-600 text-white"
+                        ? "bg-indigo-600 text-white"
                         : "bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >

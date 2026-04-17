@@ -121,7 +121,7 @@ function EditableList({
       <button
         type="button"
         onClick={() => onChange([...items, ""])}
-        className="text-sm text-sky-600 hover:text-sky-700"
+        className="text-sm text-indigo-600 hover:text-indigo-700"
       >
         + Add item
       </button>
@@ -131,7 +131,7 @@ function EditableList({
           type="button"
           onClick={onSave}
           disabled={saving}
-          className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700 disabled:opacity-50"
+          className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save"}
         </button>
@@ -191,12 +191,12 @@ function EditableBlindSpots({
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...items, { area: "", description: "" }])} className="text-sm text-sky-600 hover:text-sky-700">
+      <button type="button" onClick={() => onChange([...items, { area: "", description: "" }])} className="text-sm text-indigo-600 hover:text-indigo-700">
         + Add blind spot
       </button>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2 pt-2">
-        <button type="button" onClick={onSave} disabled={saving} className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700 disabled:opacity-50">
+        <button type="button" onClick={onSave} disabled={saving} className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
@@ -262,12 +262,12 @@ function EditableTradeoffs({
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...items, { option: "", upside: "", downside: "" }])} className="text-sm text-sky-600 hover:text-sky-700">
+      <button type="button" onClick={() => onChange([...items, { option: "", upside: "", downside: "" }])} className="text-sm text-indigo-600 hover:text-indigo-700">
         + Add tradeoff
       </button>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2 pt-2">
-        <button type="button" onClick={onSave} disabled={saving} className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700 disabled:opacity-50">
+        <button type="button" onClick={onSave} disabled={saving} className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
@@ -335,12 +335,12 @@ function EditableStakeholderImpacts({
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...items, { stakeholder: "", impact: "", sentiment: "neutral" }])} className="text-sm text-sky-600 hover:text-sky-700">
+      <button type="button" onClick={() => onChange([...items, { stakeholder: "", impact: "", sentiment: "neutral" }])} className="text-sm text-indigo-600 hover:text-indigo-700">
         + Add stakeholder impact
       </button>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2 pt-2">
-        <button type="button" onClick={onSave} disabled={saving} className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700 disabled:opacity-50">
+        <button type="button" onClick={onSave} disabled={saving} className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
@@ -499,6 +499,41 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
   useEffect(() => {
     if (variantId) setBriefTab("standard");
   }, [variantId]);
+
+  /** Open the matching collapsible and scroll when the URL hash targets an analysis block (e.g. synthesis deep links). */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    type CollapsibleKey = "riskAnalysis" | "reversibility" | "people" | "brief" | "variantAdditions";
+    const HASH_TO_SECTION: Record<string, CollapsibleKey | "__scroll_only"> = {
+      "rc-risk": "riskAnalysis",
+      "rc-reversibility": "reversibility",
+      "rc-people": "people",
+      "rc-brief": "brief",
+      "rc-variant-sections": "variantAdditions",
+      "rc-context": "__scroll_only",
+      "rc-after-clarification": "__scroll_only",
+      "rc-decision-brief-title": "__scroll_only",
+    };
+    const applyHash = () => {
+      const raw = window.location.hash.replace(/^#/, "");
+      if (!raw) return;
+      const id = decodeURIComponent(raw);
+      const section = HASH_TO_SECTION[id];
+      if (section && section !== "__scroll_only") {
+        setOpenSections((prev) => ({ ...prev, [section]: true }));
+      }
+      if (section !== undefined || document.getElementById(id)) {
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 120);
+        });
+      }
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [result.run_id, variantId]);
 
   const [editError, setEditError] = useState<string | null>(null);
   const [briefSaving, setBriefSaving] = useState(false);
@@ -830,7 +865,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 : result.status === "awaiting_clarification"
                   ? "bg-amber-100 text-amber-800"
                   : result.status === "pending_brief"
-                    ? "bg-sky-100 text-sky-800"
+                    ? "bg-indigo-100 text-indigo-800"
                     : "bg-slate-100 text-slate-700"
             }`}
           >
@@ -901,18 +936,18 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     }
                     toggleSection(key, true);
                   }}
-                  className="text-slate-500 hover:text-sky-600 hover:underline"
+                  className="text-slate-500 hover:text-indigo-600 hover:underline"
                 >
                   {label}
                 </a>
               ))}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={expandAll} className="text-slate-500 hover:text-sky-600">
+              <button type="button" onClick={expandAll} className="text-slate-500 hover:text-indigo-600">
                 Expand all
               </button>
               <span className="text-slate-300">·</span>
-              <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-sky-600">
+              <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-indigo-600">
                 Collapse all
               </button>
             </div>
@@ -1012,7 +1047,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <p className="text-slate-500 text-sm">No items. Edit to add.</p>
                     )}
                     {canEdit && (
-                      <button type="button" onClick={() => startEditingBlindSpots(riskLens.blind_spots ?? [])} className="mt-2 text-sm text-sky-600 hover:text-sky-700">
+                      <button type="button" onClick={() => startEditingBlindSpots(riskLens.blind_spots ?? [])} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700">
                         Edit
                       </button>
                     )}
@@ -1057,7 +1092,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <p className="text-slate-500 text-sm">No items. Edit to add.</p>
                     )}
                     {canEdit && (
-                      <button type="button" onClick={() => startEditingTradeoffs(riskLens.tradeoffs ?? [])} className="mt-2 text-sm text-sky-600 hover:text-sky-700">
+                      <button type="button" onClick={() => startEditingTradeoffs(riskLens.tradeoffs ?? [])} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700">
                         Edit
                       </button>
                     )}
@@ -1216,7 +1251,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <p className="text-slate-500 text-sm">No items. Edit to add.</p>
                     )}
                     {canEdit && (
-                      <button type="button" onClick={() => startEditingStakeholderImpacts(peopleLens.stakeholder_impacts ?? [])} className="mt-2 text-sm text-sky-600 hover:text-sky-700">
+                      <button type="button" onClick={() => startEditingStakeholderImpacts(peopleLens.stakeholder_impacts ?? [])} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700">
                         Edit
                       </button>
                     )}
@@ -1277,12 +1312,12 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
               </span>
             ) : undefined
           }
-          className="mt-6 scroll-mt-32 border-sky-200 bg-sky-50"
+          className="mt-6 scroll-mt-32 border-indigo-200 bg-indigo-50"
           open={openSections.brief}
           onOpenChange={(v) => toggleSection("brief", v)}
         >
           {showIntegratedBriefToggle && (
-            <div className="mb-4 flex flex-col gap-2 border-b border-sky-200/80 pb-4">
+            <div className="mb-4 flex flex-col gap-2 border-b border-indigo-200/80 pb-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Brief view</span>
                 <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">
@@ -1291,7 +1326,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     onClick={() => setBriefTab("standard")}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium ${
                       briefTab === "standard"
-                        ? "bg-sky-600 text-white"
+                        ? "bg-indigo-600 text-white"
                         : "text-slate-600 hover:bg-slate-50"
                     }`}
                   >
@@ -1302,7 +1337,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     onClick={() => setBriefTab("comprehensive")}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium ${
                       briefTab === "comprehensive"
-                        ? "bg-sky-600 text-white"
+                        ? "bg-indigo-600 text-white"
                         : "text-slate-600 hover:bg-slate-50"
                     }`}
                   >
@@ -1397,14 +1432,14 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     )}
                   {result.decision_brief_comprehensive.custom_sections &&
                     result.decision_brief_comprehensive.custom_sections.length > 0 && (
-                      <div className="mt-4 space-y-3 border-t border-sky-200/80 pt-4">
+                      <div className="mt-4 space-y-3 border-t border-indigo-200/80 pt-4">
                         <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
                           Additional sections
                         </h3>
                         {result.decision_brief_comprehensive.custom_sections.map((section, i) => (
                           <div
                             key={i}
-                            className="rounded-lg border border-sky-200/80 bg-white/90 p-4 shadow-sm"
+                            className="rounded-lg border border-indigo-200/80 bg-white/90 p-4 shadow-sm"
                           >
                             <h4 className="text-sm font-semibold text-slate-700">
                               {section.heading?.trim() ? (
@@ -1605,7 +1640,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     )}
                   </div>
                   <details className="mt-2">
-                    <summary className="cursor-pointer text-xs font-medium text-sky-700 hover:text-sky-900">
+                    <summary className="cursor-pointer text-xs font-medium text-indigo-700 hover:text-indigo-900">
                       Edit markdown source
                     </summary>
                     <textarea
@@ -1619,7 +1654,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       }}
                       spellCheck={false}
                       rows={12}
-                      className="mt-2 w-full resize-y rounded-md border border-slate-200 bg-slate-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                      className="mt-2 w-full resize-y rounded-md border border-slate-200 bg-slate-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                       aria-label={`Variant section ${i + 1} markdown source`}
                     />
                   </details>

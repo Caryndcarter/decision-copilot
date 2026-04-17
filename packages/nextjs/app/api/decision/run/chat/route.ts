@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { getRun, replaceRun } from "@/lib/db/runs";
+import { getRun, getRunsByDecisionId, replaceRun } from "@/lib/db/runs";
+import { buildSiblingRunsContextAppendix } from "@/lib/sibling-runs-chat-context";
+import { runPostureLabel, runProviderLabel } from "@/lib/run-display-name";
 import { looksLikeFreeFormResearchRequest, researchLabelFromUserMessage } from "@/lib/chat-research-intent";
 import {
   clampResearchSections,
@@ -233,7 +235,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clarification_questions?.length && clarification_answers && Object.keys(clarification_answers).length > 0
         ? { questions: clarification_questions, answers: clarification_answers }
         : undefined;
-    const context = buildRunContext(contextRun, clarificationOverride, synthesis);
+    const primaryMeta = `You are **${runProviderLabel(run.llm_provider)}** in this chat, assisting on this decision run (${runPostureLabel(run.intake.posture)}). The next sections are **this run's** analysis and research until any "Other models' runs" block.\n\n`;
+    const baseContext = primaryMeta + buildRunContext(contextRun, clarificationOverride, synthesis);
+
+    const siblingRuns = await getRunsByDecisionId(run.decision_id);
+    const siblingAppendix = buildSiblingRunsContextAppendix(run.run_id, siblingRuns);
+    const context = siblingAppendix ? `${baseContext}\n\n${siblingAppendix}` : baseContext;
 
     const trimmedMessage = newMessage.trim();
     type ResearchStarterRef = { label: string; group_title?: string };
@@ -266,12 +273,16 @@ Do not respond with only "Good suggestion" or only the format marker. For any ot
           : `
 
 **Brief variants:** The run is not finalized yet (e.g. awaiting or processing clarification, or analysis still in progress). The product cannot create alternate brief formats until the run is complete or the brief is ready. If the user asks for an extra section, timeline, matrix, or "variant", reply in plain prose only—describe what could be added later—and do **not** include [SUGGEST_FORMAT: ...] or imply they can create a variant in the app right now.`;
+      const siblingHint = siblingAppendix
+        ? `\n- The context may include **Other models' runs** below the primary analysis. When the user compares providers, asks whether you agree with another model, or wants reconciling views, use those sections explicitly and attribute them by provider/posture (e.g. "OpenAI's run surfaced…"). You are answering as **this chat's model** for the primary run only—do not claim you produced the sibling runs' text.`
+        : "";
+
       return `You are a helpful assistant for someone working through a decision. You have structured analysis of their decision below.
 
 - For questions about the analysis itself, answer directly from the context provided.
 - For related research questions (industry comparisons, technology options, pricing, vendor tradeoffs, common patterns, etc.), draw on your general knowledge and connect findings to their specific situation, risks, and constraints.
 - You cannot browse the web. Do not fabricate specific URLs. You can suggest search queries, well-known documentation areas, or categories of sources to look up, and flag when the user should verify current pricing or details themselves.
-- Only decline when the question is genuinely unrelated to the decision or any domain that could inform it.${formatSuggestionInstruction}
+- Only decline when the question is genuinely unrelated to the decision or any domain that could inform it.${siblingHint}${formatSuggestionInstruction}
 
 ${context}`;
     })();
@@ -280,12 +291,16 @@ ${context}`;
       ? `**Live web:** This turn may use the provider’s real-time web search. Use retrieved material in your answer; cite URLs when you rely on them; say when the user should verify dates, pricing, or policy details themselves.`
       : `**No live web:** You cannot browse the web or verify current pages. Do not fabricate specific URLs or "I read article X" claims. Offer concrete search queries, categories of sources to open, or well-known documentation areas; say when the user should confirm dates or details themselves.`;
 
+    const researchSiblingHint = siblingAppendix
+      ? "\n**Other provider runs:** The context may include other models' analyses for the same decision—use them when the user asks about agreement, disagreement, or how your research relates to those findings. Attribute those runs by provider/posture.\n"
+      : "";
+
     const researchSystemPreamble = `You are a research assistant helping someone who is working through a decision. Their message is a **research-style** request (preset starter, Research mode, or a free-form question that needs external knowledge or comparisons).
 
 **Scope:** You are **not** limited to the decision analysis below. Draw on general knowledge: industry patterns, migration or rollout approaches, common risks, vendor or product ecosystem context, and what kinds of public material typically helps (official docs, engineering blogs, case studies, community write-ups). Do **not** refuse the topic as outside the provided context.
 
 ${researchWebBlock}
-
+${researchSiblingHint}
 **Grounding:** Use the decision context below to tailor examples and connect findings to their risks, stakeholders, constraints, and open questions when relevant.
 
 ${context}`;

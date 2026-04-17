@@ -295,7 +295,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                   {textContent ? (
                     <div
                       className={`rounded-lg px-3 py-2 text-sm ${
-                        m.role === "user" ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-800"
+                        m.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-800"
                       }`}
                     >
                       {m.role === "assistant" ? (
@@ -373,7 +373,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                                   onAcceptFormatSuggestion(instructionKey);
                                 }}
                                 disabled={creatingVariant}
-                                className="inline-flex items-center gap-1.5 rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+                                className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
                               >
                                 {creatingVariant ? "Creating…" : "Create variant from this suggestion"}
                               </button>
@@ -437,14 +437,14 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
             placeholder="Message…"
             disabled={loading}
             rows={4}
-            className="min-h-[6.5rem] w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
+            className="min-h-[6.5rem] w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60"
             aria-label="Message for chat"
           />
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="min-w-[5.5rem] rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+              className="min-w-[5.5rem] rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60"
             >
               Send
             </button>

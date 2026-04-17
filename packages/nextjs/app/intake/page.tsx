@@ -262,7 +262,7 @@ export default function IntakePage() {
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
+      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
         <div className="mx-auto max-w-2xl px-6 py-4">
           <h1 className="text-xl font-semibold text-slate-900">Decision intake</h1>
           <p className="mt-0.5 text-sm text-slate-600">
@@ -305,7 +305,7 @@ export default function IntakePage() {
               value={situation}
               onChange={(e) => setSituation(e.target.value)}
               placeholder="e.g. Switching from MongoDB to PostgreSQL"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
@@ -320,7 +320,7 @@ export default function IntakePage() {
               value={constraints}
               onChange={(e) => setConstraints(e.target.value)}
               placeholder="e.g. 3 months, 2 developers"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
@@ -333,7 +333,7 @@ export default function IntakePage() {
               required
               value={posture}
               onChange={(e) => setPosture(e.target.value as (typeof POSTURES)[number]["value"])}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               {POSTURES.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -354,7 +354,7 @@ export default function IntakePage() {
                 value={leaningDirection}
                 onChange={(e) => setLeaningDirection(e.target.value)}
                 placeholder="e.g. Migrating to PostgreSQL"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
           )}
@@ -368,7 +368,7 @@ export default function IntakePage() {
                 id="llm_provider"
                 value={llmProvider}
                 onChange={(e) => setLlmProvider(e.target.value as ProviderValue)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 {LLM_PROVIDERS.filter((p) => availableProviders.includes(p.value)).map((p) => (
                   <option key={p.value} value={p.value}>
@@ -389,7 +389,7 @@ export default function IntakePage() {
               value={knownsAssumptions}
               onChange={(e) => setKnownsAssumptions(e.target.value)}
               placeholder="Optional"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
@@ -403,7 +403,7 @@ export default function IntakePage() {
               value={unknowns}
               onChange={(e) => setUnknowns(e.target.value)}
               placeholder="Optional"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
@@ -414,9 +414,9 @@ export default function IntakePage() {
           )}
 
           {submitting && (
-            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+            <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
               <p className="font-medium">{(llmProvider === "all" ? SUBMITTING_STEPS_ALL : SUBMITTING_STEPS)[submittingStep]}</p>
-              <p className="mt-1 text-sky-600">{llmProvider === "all" ? "Running 3 providers simultaneously — this may take 30–45 seconds." : "This usually takes 5–15 seconds."}</p>
+              <p className="mt-1 text-indigo-600">{llmProvider === "all" ? "Running 3 providers simultaneously — this may take 30–45 seconds." : "This usually takes 5–15 seconds."}</p>
             </div>
           )}
 
@@ -424,7 +424,7 @@ export default function IntakePage() {
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-3 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {submitting ? (
                 <>
