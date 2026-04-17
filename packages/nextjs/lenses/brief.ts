@@ -49,6 +49,7 @@ const BRIEF_OUTPUT_SCHEMA = {
     },
     custom_sections: {
       type: "array",
+      maxItems: 3,
       items: {
         type: "object",
         properties: {
@@ -62,7 +63,8 @@ const BRIEF_OUTPUT_SCHEMA = {
         required: ["heading", "content"],
         additionalProperties: false,
       },
-      description: "Additional sections requested via format instruction (only include when format_instruction is provided)",
+      description:
+        "Extra brief appendices: empty [] unless (a) a format instruction requests one section, or (b) post-clarification pass allows up to 3 optional model-chosen sections per prompt rules",
     },
   },
   required: ["title", "summary", "recommendation", "key_considerations", "next_steps", "custom_sections"],
@@ -174,6 +176,8 @@ export function buildBriefPrompt(
 ): LLMMessage[] {
   const lensBlock = formatLensOutputs(lensOutputs);
   const clarBlock = formatClarifications(clarifications);
+  const fmt = formatInstruction?.trim();
+  const proactiveAppendix = clarifications.length > 0 && !fmt;
 
   const baseInstructions = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
 
@@ -182,20 +186,33 @@ Output (all fields required; do not leave any array empty):
 - summary: 2-4 sentences that synthesize the situation and the key findings for a busy reader.
 - recommendation: One clear sentence on what the decision-maker should do next.
 - key_considerations: 3-7 short items to keep in mind.
-- next_steps: **MANDATORY — minimum 3 items, maximum 7.** Each string must be a concrete action (verb-led: e.g. "Schedule…", "Document…", "Validate…"). Never return an empty array, never return fewer than 3 steps, and never use placeholders like "TBD" or "See above". If you are unsure, still propose three reasonable actions implied by the lenses.`;
+- next_steps: **MANDATORY — minimum 3 items, maximum 7.** Each string must be a concrete action (verb-led: e.g. "Schedule…", "Document…", "Validate…"). Never return an empty array, never return fewer than 3 steps, and never use placeholders like "TBD" or "See above". If you are unsure, still propose three reasonable actions implied by the lenses.
+- custom_sections: **Unless the separate appendix rules below apply, this MUST be exactly \`[]\` (an empty array).** Do not add filler appendices on the first pass without follow-up answers.`;
 
-  const formatInstructionBlock = formatInstruction
+  const proactiveAppendixBlock = proactiveAppendix
+    ? `
+
+**Optional appendix sections (refined pass — user has answered follow-up questions):**
+You MAY include **0 to 3** objects in \`custom_sections\` — **never more than 3.** Use **\`[]\`** unless each entry would add **clearly new** structure that does not belong in summary, key_considerations, or next_steps alone (examples: decision criteria matrix, scenario comparison, stakeholder map or RACI, implementation checklist, explicit assumptions log).
+Rules for each appendix you add:
+- Non-redundant: do **not** paste or lightly rephrase the recommendation; add a distinct lens on the decision.
+- Substantive markdown in \`content\`: blank lines between blocks; ## and ### for subheadings; bullets or numbered lists; **bold** where helpful; tables when comparing options.
+- Each \`heading\` is a short, specific title (not generic like "Notes" or "Additional information").
+If nothing meets that bar, return \`custom_sections: []\`.`
+    : "";
+
+  const formatInstructionBlock = fmt
     ? `
 
 IMPORTANT - Format customization requested (this is the ONLY type of extra section to add):
-${formatInstruction}
+${fmt}
 
 Add exactly ONE entry to "custom_sections" that matches the request above. Do NOT add any other sections: no timeline unless a timeline was requested, no cost breakdown unless cost was requested, no risk playbook unless that was requested. Only the section that matches the instruction above.
 
 For custom_sections[0].content you MUST use real GitHub-flavored markdown the UI will render: blank lines between blocks; ## and ### for subheadings; - or * for bullet lists; numbered lists for sequences; **bold** for emphasis; pipe tables (| col |) when comparing options; fenced \`\`\` only if a short code snippet is relevant. Write the full section—do not truncate mid-thought; the content field must be complete and substantive (several paragraphs and/or lists as appropriate). Empty or placeholder content is not acceptable.`
     : "";
 
-  const systemPrompt = `${baseInstructions}${formatInstructionBlock}
+  const systemPrompt = `${baseInstructions}${proactiveAppendixBlock}${formatInstructionBlock}
 
 Be specific to this decision. Avoid generic advice. Use the lens analyses and any user follow-up answers.`;
 
@@ -214,10 +231,12 @@ ${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
 ${lensBlock}
 ${clarBlock}
 
-Produce the decision brief (title, summary, recommendation, key_considerations, next_steps${formatInstruction ? ", custom_sections" : ""}). The next_steps array MUST contain at least 3 non-empty strings before you finish.${
-    formatInstruction
+Produce the decision brief (title, summary, recommendation, key_considerations, next_steps, custom_sections). The next_steps array MUST contain at least 3 non-empty strings before you finish.${
+    fmt
       ? " The custom_sections array MUST contain exactly ONE object with non-empty heading and substantive content (not a placeholder)."
-      : ""
+      : proactiveAppendix
+        ? " The custom_sections array MUST be either [] OR contain 1–3 objects (never more than 3), each with non-empty heading and substantive content; omit filler."
+        : " The custom_sections array MUST be exactly [] (empty)."
   }`;
 
   return [
@@ -269,7 +288,8 @@ function parseBriefOutput(parsed: unknown, generated_at: string): DecisionBrief 
     .map((s) => ({
       heading: s.heading!.trim(),
       content: s.content!.trim(),
-    }));
+    }))
+    .slice(0, 3);
 
   return {
     title: raw.title?.trim() || "Decision brief",
@@ -420,6 +440,8 @@ Return structured heading and content for this one section only.`,
 export interface ComprehensiveBriefInputs {
   research_completions: ResearchCompletion[];
   variants: RunVariant[];
+  /** Appendices from the standard (post-clarification) brief — integrated brief must account for them */
+  base_custom_sections?: { heading: string; content: string }[];
 }
 
 function truncateForPrompt(s: string, max: number): string {
@@ -473,6 +495,20 @@ export function formatVariantsForBrief(variants: RunVariant[], maxSectionChars =
     .join("\n\n---\n\n");
 }
 
+/** Standard-brief optional sections for the integrated brief prompt */
+export function formatBaseBriefCustomSectionsForComprehensive(
+  sections: { heading: string; content: string }[] | undefined,
+  maxPerSection = 6000
+): string {
+  if (!sections?.length) return "";
+  return sections
+    .map((s, i) => {
+      const h = s.heading?.trim() || `Section ${i + 1}`;
+      return `### ${h}\n\n${truncateForPrompt(s.content ?? "", maxPerSection)}`;
+    })
+    .join("\n\n---\n\n");
+}
+
 function buildComprehensiveBriefMessages(
   intake: DecisionIntake,
   lensOutputs: LensOutput[],
@@ -483,19 +519,21 @@ function buildComprehensiveBriefMessages(
   const clarBlock = formatClarifications(clarifications);
   const researchBlock = formatResearchCompletionsForBrief(inputs.research_completions);
   const variantsBlock = formatVariantsForBrief(inputs.variants);
+  const baseAppendixBlock = formatBaseBriefCustomSectionsForComprehensive(inputs.base_custom_sections);
 
   const systemPrompt = `You are a decision coach. Produce one integrated decision brief that combines:
 1) The core lens analysis in the user message
 2) Any **Research the user ran** — incorporate concrete findings; do not ignore them
 3) Any **Alternate analysis versions (saved variants)** — merge distinctive insights without repeating entire documents verbatim
+4) Any **Additional sections from the standard brief** (appendices the model added after clarification) — weave their substance into summary, recommendation, key_considerations, and next_steps; do not ignore them
 
 Output (all fields required; arrays must not be empty where noted):
 - title: short topic-style title (not a recommendation sentence)
-- summary: 2-5 sentences reflecting the full picture when research or variants add material
+- summary: 2-5 sentences reflecting the full picture when research, variants, or standard appendices add material
 - recommendation: clear next move for the decision-maker
 - key_considerations: 3-7 items
-- next_steps: **at least 3** concrete verb-led actions; ground them in lenses, research, and variants as relevant
-- custom_sections: usually an empty array []. Add at most one appendix only if clearly useful (e.g. consolidated source notes). Prefer weaving content into summary, key_considerations, and next_steps.
+- next_steps: **at least 3** concrete verb-led actions; ground them in lenses, research, variants, and standard appendices as relevant
+- custom_sections: Prefer []. You MAY output **at most 3** appendices only if consolidating cross-sources still helps (e.g. merged criteria table). Never duplicate the standard appendices verbatim without synthesis—integrate and cite ideas in the core fields first.
 
 Be specific to this decision. Avoid generic filler.`;
 
@@ -515,11 +553,14 @@ ${lensBlock}
 ${clarBlock}`;
 
   const chunks: string[] = [ctx];
+  if (baseAppendixBlock) {
+    chunks.push(`## Additional sections from the standard brief (model appendices)\n\n${baseAppendixBlock}`);
+  }
   if (researchBlock) chunks.push(`## Research the user ran\n\n${researchBlock}`);
   if (variantsBlock) chunks.push(`## Alternate analysis versions (saved variants)\n\n${variantsBlock}`);
 
   chunks.push(
-    `Produce the integrated brief as structured JSON. next_steps MUST contain at least 3 strings. custom_sections should almost always be [].`
+    `Produce the integrated brief as structured JSON. next_steps MUST contain at least 3 strings. custom_sections: at most 3 items, usually [].`
   );
 
   return [
@@ -586,11 +627,15 @@ export async function runBriefSynthesis(
 ): Promise<DecisionBrief> {
   const messages = buildBriefPrompt(intake, lensOutputs, clarifications, formatInstruction);
 
+  const largeBriefPayload =
+    Boolean(formatInstruction?.trim()) ||
+    (clarifications.length > 0 && !formatInstruction?.trim());
+
   const response = await getClient(provider).run(messages, {
     schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
     temperature: 0.5,
-    // Variant briefs pack a large JSON tool payload; raise ceiling so tool output is not cut off mid-field.
-    maxTokens: formatInstruction ? 8192 : 1024,
+    // Variant briefs and post-clarification briefs (optional appendices) need room for structured JSON.
+    maxTokens: largeBriefPayload ? 8192 : 1024,
   });
 
   if (!response.parsed) {

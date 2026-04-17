@@ -48,7 +48,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       run.intake,
       run.lens_outputs,
       run.clarifications ?? [],
-      { research_completions: research, variants },
+      {
+        research_completions: research,
+        variants,
+        base_custom_sections: run.decision_brief?.custom_sections,
+      },
       provider,
       stableTitle
     );

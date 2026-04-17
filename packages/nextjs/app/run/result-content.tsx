@@ -916,7 +916,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
                 ...(peopleLens ? [{ key: "people", label: "People", href: "#rc-people" }] : []),
                 ...(result.decision_brief ? [{ key: "brief", label: "Brief", href: "#rc-brief" }] : []),
-                ...(hasVariantSections ? [{ key: "variantAdditions", label: "Variants", href: "#rc-variant-sections" }] : []),
+                ...(hasVariantSections
+                  ? [{ key: "variantAdditions", label: "Extra sections", href: "#rc-variant-sections" }]
+                  : []),
                 ...(onJumpToResearch ? [{ key: "research", label: "Research", href: "#research-output-panel" }] : []),
                 ...(onJumpToSynthesis ? [{ key: "synthesis", label: "Comparison", href: "#synthesis-section" }] : []),
               ] as { key: string; label: string; href: string }[]).map(({ key, label, href }) => (
@@ -1609,8 +1611,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
       {briefTab === "standard" && result.decision_brief && hasVariantSections && (
         <CollapsibleBlock
           id="rc-variant-sections"
-          title="Variant additions"
-          subtitle="Extra brief sections from suggested formats or saved variants"
+          title="Additional brief sections"
+          subtitle="Optional appendices from the model after clarification, or extra sections from saved format variants"
           className="mt-6 scroll-mt-32 border-amber-200 bg-amber-50/40"
           open={openSections.variantAdditions}
           onOpenChange={(v) => toggleSection("variantAdditions", v)}

@@ -89,6 +89,13 @@ function formatOneSiblingRun(run: DecisionRunResult, maxChars: number): string {
     if (brief.recommendation) lines.push("Recommendation: " + truncate(brief.recommendation, 280));
     if (brief.key_considerations?.length)
       lines.push("Key considerations: " + truncate(brief.key_considerations.join("; "), 400));
+    const extras = brief.custom_sections?.filter((s) => s.heading?.trim() && s.content?.trim());
+    if (extras?.length) {
+      lines.push("\nAdditional brief sections:");
+      for (const s of extras) {
+        lines.push(`- **${truncate(s.heading.trim(), 80)}**: ${truncate(s.content, 500)}`);
+      }
+    }
   }
 
   if (run.clarification_questions?.length) {

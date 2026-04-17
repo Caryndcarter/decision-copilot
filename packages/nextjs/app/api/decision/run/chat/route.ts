@@ -99,6 +99,15 @@ function buildRunContext(
     if (result.decision_brief.next_steps?.length) {
       parts.push("Next steps: " + result.decision_brief.next_steps.join("; "));
     }
+    const extras = result.decision_brief.custom_sections?.filter((s) => s.heading?.trim() && s.content?.trim());
+    if (extras?.length) {
+      parts.push("\n### Additional brief sections (from the analysis model)");
+      for (const s of extras) {
+        const body =
+          s.content.length > 4000 ? `${s.content.slice(0, 4000).replace(/\s+\S*$/, "")}…` : s.content;
+        parts.push(`\n#### ${s.heading.trim()}\n${body}`);
+      }
+    }
   }
 
   const questions = clarificationOverride?.questions ?? result.clarification_questions ?? [];
