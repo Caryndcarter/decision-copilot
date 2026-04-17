@@ -1,4 +1,12 @@
 import type { SynthesisSourceRef } from "@/types/decision";
+import { SYNTHESIS_HIGHLIGHT_QUERY_KEY } from "@/lib/synthesis-in-page-highlight";
+
+function appendHighlightQuery(qs: string, ref: SynthesisSourceRef): string {
+  const q = ref.text_quote?.trim();
+  if (!q || q.length < 8) return qs;
+  const safe = q.replace(/\s+/g, " ").slice(0, 220);
+  return `${qs}&${SYNTHESIS_HIGHLIGHT_QUERY_KEY}=${encodeURIComponent(safe)}`;
+}
 
 const FRAGMENT: Record<SynthesisSourceRef["section"], string> = {
   risk: "rc-risk",
@@ -20,6 +28,7 @@ export function synthesisSourceRefHref(runId: string | undefined, ref: Synthesis
   if (ref.section === "variants" && ref.variant_id?.trim()) {
     qs += `&variant=${encodeURIComponent(ref.variant_id.trim())}`;
   }
+  qs = appendHighlightQuery(qs, ref);
   const base = `/run/chat?${qs}`;
   if (ref.section === "research" && ref.research_id?.trim()) {
     return `${base}#research-completion-${encodeURIComponent(ref.research_id.trim())}`;

@@ -209,6 +209,11 @@ export interface SynthesisSourceRef {
   research_id?: string;
   /** When a specific saved variant is meant */
   variant_id?: string;
+  /**
+   * Optional: a short substring copied **verbatim** from that section’s text in the prompt/run
+   * (same spelling and punctuation). Used to flash-highlight the phrase after navigation.
+   */
+  text_quote?: string;
 }
 
 export interface SynthesisPoint {

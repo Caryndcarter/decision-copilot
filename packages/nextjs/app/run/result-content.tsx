@@ -500,6 +500,41 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     if (variantId) setBriefTab("standard");
   }, [variantId]);
 
+  /** Open the matching collapsible and scroll when the URL hash targets an analysis block (e.g. synthesis deep links). */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    type CollapsibleKey = "riskAnalysis" | "reversibility" | "people" | "brief" | "variantAdditions";
+    const HASH_TO_SECTION: Record<string, CollapsibleKey | "__scroll_only"> = {
+      "rc-risk": "riskAnalysis",
+      "rc-reversibility": "reversibility",
+      "rc-people": "people",
+      "rc-brief": "brief",
+      "rc-variant-sections": "variantAdditions",
+      "rc-context": "__scroll_only",
+      "rc-after-clarification": "__scroll_only",
+      "rc-decision-brief-title": "__scroll_only",
+    };
+    const applyHash = () => {
+      const raw = window.location.hash.replace(/^#/, "");
+      if (!raw) return;
+      const id = decodeURIComponent(raw);
+      const section = HASH_TO_SECTION[id];
+      if (section && section !== "__scroll_only") {
+        setOpenSections((prev) => ({ ...prev, [section]: true }));
+      }
+      if (section !== undefined || document.getElementById(id)) {
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 120);
+        });
+      }
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [result.run_id, variantId]);
+
   const [editError, setEditError] = useState<string | null>(null);
   const [briefSaving, setBriefSaving] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);

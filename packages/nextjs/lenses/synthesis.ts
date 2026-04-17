@@ -61,6 +61,11 @@ const sourceRefsItemSchema = {
       type: "string",
       description: "When citing a specific variant, UUID from [variant_id:uuid] in that provider's block",
     },
+    text_quote: {
+      type: "string",
+      description:
+        "Optional: 20–120 chars copied verbatim from that provider's text in the cited section (same punctuation/spacing). Enables in-page highlight after the link opens. Omit if you cannot copy an exact substring.",
+    },
   },
   required: ["provider", "section"],
   additionalProperties: false,
@@ -152,7 +157,7 @@ function formatRunForPrompt(entry: RunEntry): string {
   const draftNote = entry.isDraft ? " *(pre-clarification draft — clarification questions not yet answered)*" : "";
   const lines: string[] = [
     `## ${label}${draftNote}`,
-    "_Cite **source_refs** using section ∈ {risk, reversibility, people, brief, variants, context, research}. Match [research_id:…] and [variant_id:…] tags in this block._",
+    "_Cite **source_refs** using section ∈ {risk, reversibility, people, brief, variants, context, research}. Match [research_id:…] and [variant_id:…] tags. When possible add **text_quote**: an exact contiguous copy from this block for that cite._",
   ];
 
   if (entry.brief) {
@@ -253,6 +258,8 @@ If research findings or saved format variants are provided under a provider, inc
 
 When you can tie a consensus, majority, or minority point to a **specific subsection** (a lens, the brief, a research task, a variant, or intake context), populate **source_refs** on that JSON item so the product can show deep links into each provider's run.
 
+When you add a source_ref, also set **text_quote** whenever you can: copy a **short exact substring** (roughly 25–100 characters) from that provider's passage in this prompt for that section — same characters as in the source, not a paraphrase. That substring is used to scroll the reader to the relevant sentence in the UI. If you cannot match verbatim text, omit **text_quote**.
+
 Be specific. Reference the actual content of each analysis. Do not pad with generalities.`;
 
   const hasAnyResearch = entries.some((e) => (e.run.research_completions?.length ?? 0) > 0);
@@ -276,11 +283,12 @@ ${entries.map((e) => `- ${runProviderLabel(e.run.llm_provider)}`).join("\n")}
 - For **minority_opinions**, each item must include **exactly one** string: the model that alone raised that point. Do not omit \`providers\` or use aliases like "Google", "Claude", or "GPT" — use the labels listed above.
 
 ### Optional \`source_refs\` (deep links for the UI)
-When you can identify **where** the evidence lives, add \`source_refs\`: an array of up to 8 objects \`{ "provider": "<same label as ## header>", "section": "<one of the enum>", "research_id"?: "<uuid>", "variant_id"?: "<uuid>" }\`.
+When you can identify **where** the evidence lives, add \`source_refs\`: an array of up to 8 objects \`{ "provider": "<same label as ## header>", "section": "<one of the enum>", "research_id"?: "<uuid>", "variant_id"?: "<uuid>", "text_quote"?: "<verbatim substring from that section>" }\`.
 - **section** must be one of: \`risk\`, \`reversibility\`, \`people\`, \`brief\`, \`variants\`, \`context\`, \`research\`.
 - For **research**, include \`research_id\` copied from the \`[research_id:…]\` line under that research heading for that provider.
 - For a **specific variant**, use \`section\`: \`variants\` and \`variant_id\` from \`[variant_id:…]\` in that provider's block.
 - **context** = intake / situation block (\`#rc-context\`). **risk** / **reversibility** / **people** = those lens panels; **brief** = decision brief; **variants** = extra variant sections on that run.
+- **text_quote**: optional; must be an **exact** contiguous span from that provider's quoted material in this prompt for the cited section (helps the UI highlight the right sentence).
 - Omit \`source_refs\` or use \`[]\` if you are unsure.
 
 ---
@@ -332,6 +340,13 @@ function normalizeSourceRefSection(raw: string): SynthesisSourceRef["section"] |
   return aliases[t] ?? null;
 }
 
+function sanitizeTextQuote(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const t = raw.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+  if (t.length < 8) return undefined;
+  return t.slice(0, 220);
+}
+
 function normalizeSourceRefs(
   raw: unknown,
   allowedProviderLabels: Set<string>,
@@ -374,7 +389,10 @@ function normalizeSourceRefs(
     } else {
       variant_id = undefined;
     }
-    out.push({ provider, section, research_id, variant_id });
+    const text_quote = sanitizeTextQuote(r.text_quote);
+    const ref: SynthesisSourceRef = { provider, section, research_id, variant_id };
+    if (text_quote) ref.text_quote = text_quote;
+    out.push(ref);
   }
   return out.length > 0 ? out : undefined;
 }

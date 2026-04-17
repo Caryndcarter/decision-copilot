@@ -20,6 +20,12 @@ import {
   resolveSynthesisProviderRunId,
 } from "@/lib/run-display-name";
 import { scrollToAnalysisVersion } from "@/lib/run-analysis-scroll";
+import { synthesisSourceRefHref, synthesisSourceRefLabel } from "@/lib/synthesis-source-links";
+import {
+  SYNTHESIS_HIGHLIGHT_QUERY_KEY,
+  tryHighlightQuotedText,
+  stripHighlightQueryFromUrl,
+} from "@/lib/synthesis-in-page-highlight";
 import {
   ClarificationForm,
   ClarificationDemoQuickFill,
@@ -384,22 +390,41 @@ function SynthesisSection({ title, subtitle, points, color, providerRunIds }: {
           <li key={i}>
             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
               <span className="text-sm font-medium text-slate-800">{point.area}</span>
-              {point.providers.map((p, pi) => {
-                const { displayLabel, runId } = resolveSynthesisProviderRunId(p, providerRunIds);
-                return runId ? (
-                  <Link
-                    key={`${i}-${pi}-${displayLabel}`}
-                    href={`/run/chat?run_id=${runId}`}
-                    className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge} hover:opacity-75 underline underline-offset-2`}
-                  >
-                    {displayLabel}
-                  </Link>
-                ) : (
-                  <span key={`${i}-${pi}-${displayLabel}`} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>
-                    {displayLabel}
-                  </span>
-                );
-              })}
+              {(point.source_refs && point.source_refs.length > 0
+                ? point.source_refs.map((ref, ri) => {
+                    const { runId } = resolveSynthesisProviderRunId(ref.provider, providerRunIds);
+                    const href = synthesisSourceRefHref(runId, ref);
+                    const label = `${ref.provider} · ${synthesisSourceRefLabel(ref)}`;
+                    return href ? (
+                      <Link
+                        key={`${i}-sr-${ri}`}
+                        href={href}
+                        className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge} hover:opacity-75 underline underline-offset-2`}
+                      >
+                        {label}
+                      </Link>
+                    ) : (
+                      <span key={`${i}-sr-${ri}`} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>
+                        {label}
+                      </span>
+                    );
+                  })
+                : point.providers.map((p, pi) => {
+                    const { displayLabel, runId } = resolveSynthesisProviderRunId(p, providerRunIds);
+                    return runId ? (
+                      <Link
+                        key={`${i}-${pi}-${displayLabel}`}
+                        href={`/run/chat?run_id=${runId}`}
+                        className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge} hover:opacity-75 underline underline-offset-2`}
+                      >
+                        {displayLabel}
+                      </Link>
+                    ) : (
+                      <span key={`${i}-${pi}-${displayLabel}`} className={`rounded px-1.5 py-0.5 text-xs font-medium ${c.badge}`}>
+                        {displayLabel}
+                      </span>
+                    );
+                  }))}
             </div>
             <p className="text-sm text-slate-600">{point.description}</p>
           </li>
@@ -548,6 +573,66 @@ export function ChatContent() {
     setReapplyClarificationError(null);
     setReapplyClarificationSubmitting(false);
   }, [result?.run_id]);
+
+  /** When the URL includes `variant`, select that saved analysis version (synthesis deep links). */
+  useEffect(() => {
+    if (!result) return;
+    if (!searchParams.has("variant")) return;
+    const v = searchParams.get("variant")?.trim() ?? "";
+    if (v && result.variants?.some((x) => x.variant_id === v)) {
+      setActiveVariantId(v);
+    } else {
+      setActiveVariantId(null);
+    }
+  }, [result, searchParams]);
+
+  /** Open research panel and focus a completion when the URL hash targets it. */
+  useEffect(() => {
+    if (typeof window === "undefined" || !result) return;
+    const applyResearchHash = () => {
+      const h = window.location.hash;
+      if (h.startsWith("#research-completion-")) {
+        const id = decodeURIComponent(h.slice("#research-completion-".length)).trim();
+        if (id) navigateToResearchCompletion(id);
+        return;
+      }
+      if (h === "#research-output-panel") {
+        setResearchOutputOpen(true);
+        scrollToResearchOutputPanel();
+      }
+    };
+    applyResearchHash();
+    window.addEventListener("hashchange", applyResearchHash);
+    return () => window.removeEventListener("hashchange", applyResearchHash);
+  }, [result?.run_id, navigateToResearchCompletion]);
+
+  /** Flash-highlight a verbatim phrase inside the hash target (?hlq= from synthesis source_refs). */
+  useEffect(() => {
+    if (typeof window === "undefined" || !result) return;
+    const hlq = searchParams.get(SYNTHESIS_HIGHLIGHT_QUERY_KEY)?.trim();
+    if (!hlq || hlq.length < 8) return;
+    const runIdInUrl = searchParams.get("run_id")?.trim();
+    if (runIdInUrl && runIdInUrl !== result.run_id) return;
+
+    const applyHighlight = () => {
+      const raw = window.location.hash.replace(/^#/, "");
+      if (!raw) return;
+      const id = decodeURIComponent(raw);
+      const host = document.getElementById(id);
+      if (!host) return;
+      const ok = tryHighlightQuotedText(host, hlq);
+      if (ok) stripHighlightQueryFromUrl();
+    };
+
+    const t1 = window.setTimeout(applyHighlight, 320);
+    const t2 = window.setTimeout(applyHighlight, 800);
+    window.addEventListener("hashchange", applyHighlight);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener("hashchange", applyHighlight);
+    };
+  }, [result, searchParams, activeVariantId]);
 
   // Fetch all runs for this decision (for posture switcher dropdown). Refetch when run_id changes so new runs (e.g. after rerun) appear.
   useEffect(() => {
