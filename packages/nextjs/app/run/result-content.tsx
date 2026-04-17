@@ -55,7 +55,10 @@ function Section({
   return (
     <section className={className}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+        <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-zinc-500">
+          <span className="h-3 w-0.5 rounded-full bg-indigo-500 shrink-0" aria-hidden />
+          {title}
+        </h2>
         {updated && (
           <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
             Updated
@@ -105,13 +108,13 @@ function EditableList({
               next[i] = e.target.value;
               onChange(next);
             }}
-            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800"
+            className="flex-1 rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-800"
             placeholder="Item"
           />
           <button
             type="button"
             onClick={() => onChange(items.filter((_, j) => j !== i))}
-            className="text-slate-400 hover:text-red-600"
+            className="text-zinc-400 hover:text-red-600"
             aria-label="Remove"
           >
             ×
@@ -135,7 +138,7 @@ function EditableList({
         >
           {saving ? "Saving…" : "Save"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+        <button type="button" onClick={onCancel} className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50">
           Cancel
         </button>
       </div>
@@ -163,7 +166,7 @@ function EditableBlindSpots({
   return (
     <div className="space-y-3">
       {items.map((item, i) => (
-        <div key={i} className="flex gap-2 rounded border border-slate-200 bg-white p-2">
+        <div key={i} className="flex gap-2 rounded border border-zinc-200 bg-white p-2">
           <input
             type="text"
             value={item.area}
@@ -173,7 +176,7 @@ function EditableBlindSpots({
               onChange(next);
             }}
             placeholder="Area"
-            className="flex-1 rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="flex-1 rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
           <input
             type="text"
@@ -184,9 +187,9 @@ function EditableBlindSpots({
               onChange(next);
             }}
             placeholder="Description"
-            className="flex-1 rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="flex-1 rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
-          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label="Remove">
+          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="text-zinc-400 hover:text-red-600" aria-label="Remove">
             ×
           </button>
         </div>
@@ -199,7 +202,7 @@ function EditableBlindSpots({
         <button type="button" onClick={onSave} disabled={saving} className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button type="button" onClick={onCancel} className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50">Cancel</button>
       </div>
     </div>
   );
@@ -223,7 +226,7 @@ function EditableTradeoffs({
   return (
     <div className="space-y-3">
       {items.map((item, i) => (
-        <div key={i} className="space-y-2 rounded border border-slate-200 bg-white p-2">
+        <div key={i} className="space-y-2 rounded border border-zinc-200 bg-white p-2">
           <input
             type="text"
             value={item.option}
@@ -233,7 +236,7 @@ function EditableTradeoffs({
               onChange(next);
             }}
             placeholder="Option"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
           <input
             type="text"
@@ -244,7 +247,7 @@ function EditableTradeoffs({
               onChange(next);
             }}
             placeholder="Upside"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
           <input
             type="text"
@@ -255,9 +258,9 @@ function EditableTradeoffs({
               onChange(next);
             }}
             placeholder="Downside"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
-          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label="Remove">
+          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="text-zinc-400 hover:text-red-600" aria-label="Remove">
             × Remove
           </button>
         </div>
@@ -270,7 +273,7 @@ function EditableTradeoffs({
         <button type="button" onClick={onSave} disabled={saving} className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button type="button" onClick={onCancel} className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50">Cancel</button>
       </div>
     </div>
   );
@@ -294,7 +297,7 @@ function EditableStakeholderImpacts({
   return (
     <div className="space-y-3">
       {items.map((item, i) => (
-        <div key={i} className="space-y-2 rounded border border-slate-200 bg-white p-2">
+        <div key={i} className="space-y-2 rounded border border-zinc-200 bg-white p-2">
           <input
             type="text"
             value={item.stakeholder}
@@ -304,7 +307,7 @@ function EditableStakeholderImpacts({
               onChange(next);
             }}
             placeholder="Stakeholder"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
           <select
             value={item.sentiment}
@@ -313,7 +316,7 @@ function EditableStakeholderImpacts({
               next[i] = { ...next[i], sentiment: e.target.value as StakeholderImpact["sentiment"] };
               onChange(next);
             }}
-            className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="rounded border border-zinc-300 px-2 py-1.5 text-sm"
           >
             {SENTIMENT_OPTIONS.map((s) => (
               <option key={s} value={s}>{s}</option>
@@ -328,9 +331,9 @@ function EditableStakeholderImpacts({
               onChange(next);
             }}
             placeholder="Impact"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm"
           />
-          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label="Remove">
+          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="text-zinc-400 hover:text-red-600" aria-label="Remove">
             × Remove
           </button>
         </div>
@@ -343,7 +346,7 @@ function EditableStakeholderImpacts({
         <button type="button" onClick={onSave} disabled={saving} className="rounded bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button type="button" onClick={onCancel} className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50">Cancel</button>
       </div>
     </div>
   );
@@ -826,34 +829,34 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     <div className={className}>
       <div
         id="rc-decision-brief-title"
-        className="scroll-mt-32 sticky top-[4.75rem] z-30 mb-4 border-b border-slate-200/90 bg-slate-50/95 py-2.5 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-slate-50/85 print:static print:top-auto print:z-auto print:border-slate-200 print:shadow-none sm:top-20"
+        className="scroll-mt-32 sticky top-[4.75rem] z-30 mb-4 border-b border-zinc-200/90 bg-white/95 py-2.5 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-white/85 print:static print:top-auto print:z-auto print:border-zinc-200 print:shadow-none sm:top-20"
       >
-        <h2 className="text-lg font-semibold leading-snug text-slate-900 sm:text-xl">{stickyBriefBannerTitle}</h2>
+        <h2 className="text-lg font-semibold leading-snug text-zinc-900 sm:text-xl">{stickyBriefBannerTitle}</h2>
       </div>
       {/* Context — always expanded; includes “updated after clarification” when applicable */}
       <CollapsibleBlock
         id="rc-context"
         title="Context"
-        className={`border-slate-200 bg-white ${showAnalysisSectionBar ? "mb-4" : "mb-6"}`}
+        className={`border-zinc-200 bg-white ${showAnalysisSectionBar ? "mb-4" : "mb-6"}`}
         collapsible={false}
       >
-        <p className="text-slate-800">
+        <p className="text-zinc-800">
           <span className="font-medium">Situation:</span> {result.intake.situation}
         </p>
-        <p className="mt-2 text-slate-800">
+        <p className="mt-2 text-zinc-800">
           <span className="font-medium">Constraints:</span> {result.intake.constraints}
         </p>
         {result.intake.knowns_assumptions?.trim() ? (
-          <p className="mt-2 whitespace-pre-wrap text-slate-800">
+          <p className="mt-2 whitespace-pre-wrap text-zinc-800">
             <span className="font-medium">What I know / am assuming:</span> {result.intake.knowns_assumptions}
           </p>
         ) : null}
         {result.intake.unknowns?.trim() ? (
-          <p className="mt-2 whitespace-pre-wrap text-slate-800">
+          <p className="mt-2 whitespace-pre-wrap text-zinc-800">
             <span className="font-medium">What I don’t know:</span> {result.intake.unknowns}
           </p>
         ) : null}
-        <p className="mt-2 text-slate-600">
+        <p className="mt-2 text-zinc-600">
           <span className="font-medium">Posture:</span> {postureLabel(result.intake.posture)}
           {result.intake.leaning_direction && ` · Leaning toward: ${result.intake.leaning_direction}`}
         </p>
@@ -866,7 +869,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   ? "bg-amber-100 text-amber-800"
                   : result.status === "pending_brief"
                     ? "bg-indigo-100 text-indigo-800"
-                    : "bg-slate-100 text-slate-700"
+                    : "bg-zinc-100 text-zinc-700"
             }`}
           >
             {statusLabel}
@@ -900,17 +903,17 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
       </CollapsibleBlock>
 
       {showAnalysisSectionBar ? (
-        <div className="mb-6 overflow-hidden rounded-lg border border-slate-200 bg-white text-xs shadow-sm">
-          <div className="border-b border-slate-200/80 bg-slate-50/80 px-3 py-2.5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">Analysis sections</h2>
-            <p className="mt-0.5 max-w-2xl text-[0.8125rem] font-normal normal-case leading-snug text-slate-500">
+        <div className="mb-6 overflow-hidden rounded-lg border border-zinc-200 bg-white text-xs shadow-sm">
+          <div className="border-b border-zinc-200/80 bg-zinc-50/80 px-3 py-2.5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-600">Analysis sections</h2>
+            <p className="mt-0.5 max-w-2xl text-[0.8125rem] font-normal normal-case leading-snug text-zinc-500">
               Lenses, brief, and research output below can be opened or closed. Use the links to jump and open a
               section, or expand or collapse all at once.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 flex-1 min-w-0">
-              <span className="text-slate-400">Jump to:</span>
+              <span className="text-zinc-400">Jump to:</span>
               {([
                 ...(riskLens ? [{ key: "riskAnalysis", label: "Risk", href: "#rc-risk" }] : []),
                 ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
@@ -936,18 +939,18 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     }
                     toggleSection(key, true);
                   }}
-                  className="text-slate-500 hover:text-indigo-600 hover:underline"
+                  className="text-zinc-500 hover:text-indigo-600 hover:underline"
                 >
                   {label}
                 </a>
               ))}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={expandAll} className="text-slate-500 hover:text-indigo-600">
+              <button type="button" onClick={expandAll} className="text-zinc-500 hover:text-indigo-600">
                 Expand all
               </button>
-              <span className="text-slate-300">·</span>
-              <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-indigo-600">
+              <span className="text-zinc-300">·</span>
+              <button type="button" onClick={collapseAll} className="text-zinc-500 hover:text-indigo-600">
                 Collapse all
               </button>
             </div>
@@ -977,7 +980,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     hideSaveHint
                   />
                 ) : riskLens.top_risks?.length ? (
-                  <ul className="list-inside list-disc space-y-1.5 text-slate-700">
+                  <ul className="list-inside list-disc space-y-1.5 text-zinc-700">
                     {riskLens.top_risks.map((r, i) => (
                       <li key={i}>
                         <ResearchMarkdownInline source={r} />
@@ -985,7 +988,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-slate-500 text-sm">No items.</p>
+                  <p className="text-zinc-500 text-sm">No items.</p>
                 )}
               </Section>
             </div>
@@ -1002,7 +1005,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     hideSaveHint
                   />
                 ) : riskLens.assumptions_detected?.length ? (
-                  <ul className="list-inside list-disc space-y-1.5 text-slate-700">
+                  <ul className="list-inside list-disc space-y-1.5 text-zinc-700">
                     {riskLens.assumptions_detected.map((a, i) => (
                       <li key={i}>
                         <ResearchMarkdownInline source={a} />
@@ -1010,7 +1013,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-slate-500 text-sm">No items.</p>
+                  <p className="text-zinc-500 text-sm">No items.</p>
                 )}
               </Section>
             </div>
@@ -1033,18 +1036,18 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <ul className="space-y-3">
                         {riskLens.blind_spots.map((b, i) => (
                           <li key={i} className="border-l-2 border-amber-300 pl-3">
-                            <span className="font-medium text-slate-800">
+                            <span className="font-medium text-zinc-800">
                               <ResearchMarkdownInline source={b.area} />
                             </span>
-                            <span className="font-medium text-slate-800">:</span>{" "}
-                            <span className="text-slate-700">
+                            <span className="font-medium text-zinc-800">:</span>{" "}
+                            <span className="text-zinc-700">
                               <ResearchMarkdownInline source={b.description} />
                             </span>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-slate-500 text-sm">No items. Edit to add.</p>
+                      <p className="text-zinc-500 text-sm">No items. Edit to add.</p>
                     )}
                     {canEdit && (
                       <button type="button" onClick={() => startEditingBlindSpots(riskLens.blind_spots ?? [])} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700">
@@ -1073,15 +1076,15 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     {riskLens.tradeoffs?.length ? (
                       <div className="space-y-4">
                         {riskLens.tradeoffs.map((t, i) => (
-                          <div key={i} className="rounded border border-slate-200 bg-slate-50/50 p-3">
-                            <p className="font-medium text-slate-800">
+                          <div key={i} className="rounded border border-zinc-200 bg-zinc-50/50 p-3">
+                            <p className="font-medium text-zinc-800">
                               <ResearchMarkdownInline source={t.option} />
                             </p>
                             <p className="mt-1 text-sm text-emerald-700">
                               <span className="font-medium">Upside:</span>{" "}
                               <ResearchMarkdownInline source={t.upside} />
                             </p>
-                            <p className="mt-1 text-sm text-slate-600">
+                            <p className="mt-1 text-sm text-zinc-600">
                               <span className="font-medium">Downside:</span>{" "}
                               <ResearchMarkdownInline source={t.downside} />
                             </p>
@@ -1089,7 +1092,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500 text-sm">No items. Edit to add.</p>
+                      <p className="text-zinc-500 text-sm">No items. Edit to add.</p>
                     )}
                     {canEdit && (
                       <button type="button" onClick={() => startEditingTradeoffs(riskLens.tradeoffs ?? [])} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700">
@@ -1113,7 +1116,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     hideSaveHint
                   />
                 ) : riskLens.remaining_uncertainty?.length ? (
-                  <ul className="list-inside list-disc space-y-1.5 text-slate-700">
+                  <ul className="list-inside list-disc space-y-1.5 text-zinc-700">
                     {riskLens.remaining_uncertainty.map((u, i) => (
                       <li key={i}>
                         <ResearchMarkdownInline source={u} />
@@ -1121,7 +1124,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-slate-500 text-sm">No items.</p>
+                  <p className="text-zinc-500 text-sm">No items.</p>
                 )}
               </Section>
             </div>
@@ -1142,7 +1145,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           {(reversibilityLens.irreversible_steps?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
               <Section title="Irreversible steps" updated={analysisChanges.reversibility}>
-                <p className="mb-2 text-sm text-slate-600">
+                <p className="mb-2 text-sm text-zinc-600">
                   Steps or commitments that would be hard or impossible to undo.
                 </p>
                 {canEdit ? (
@@ -1154,7 +1157,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     hideSaveHint
                   />
                 ) : reversibilityLens.irreversible_steps?.length ? (
-                  <ul className="list-inside list-disc space-y-1.5 text-slate-700">
+                  <ul className="list-inside list-disc space-y-1.5 text-zinc-700">
                     {reversibilityLens.irreversible_steps.map((s, i) => (
                       <li key={i}>
                         <ResearchMarkdownInline source={s} />
@@ -1162,7 +1165,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-slate-500 text-sm">No items.</p>
+                  <p className="text-zinc-500 text-sm">No items.</p>
                 )}
               </Section>
             </div>
@@ -1170,7 +1173,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           {(reversibilityLens.safe_to_try_first?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
               <Section title="Safe to try first">
-                <p className="mb-2 text-sm text-slate-600">
+                <p className="mb-2 text-sm text-zinc-600">
                   Low-commitment steps or experiments you could try with minimal downside.
                 </p>
                 {canEdit ? (
@@ -1182,7 +1185,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     hideSaveHint
                   />
                 ) : reversibilityLens.safe_to_try_first?.length ? (
-                  <ul className="list-inside list-disc space-y-1.5 text-slate-700">
+                  <ul className="list-inside list-disc space-y-1.5 text-zinc-700">
                     {reversibilityLens.safe_to_try_first.map((s, i) => (
                       <li key={i}>
                         <ResearchMarkdownInline source={s} />
@@ -1190,7 +1193,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-slate-500 text-sm">No items.</p>
+                  <p className="text-zinc-500 text-sm">No items.</p>
                 )}
               </Section>
             </div>
@@ -1211,7 +1214,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           {(peopleLens.stakeholder_impacts?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-4 shadow-sm">
               <Section title="Stakeholder impacts" updated={analysisChanges.people}>
-                <p className="mb-3 text-sm text-slate-600">Who is affected by this decision and how.</p>
+                <p className="mb-3 text-sm text-zinc-600">Who is affected by this decision and how.</p>
                 {editingSection === sectionKey("people", "stakeholder_impacts") ? (
                   <EditableStakeholderImpacts
                     items={draftStakeholderImpacts}
@@ -1227,7 +1230,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       <ul className="space-y-3">
                         {peopleLens.stakeholder_impacts.map((s, i) => (
                           <li key={i} className="flex flex-col gap-1">
-                            <span className="font-medium text-slate-800">
+                            <span className="font-medium text-zinc-800">
                               <ResearchMarkdownInline source={s.stakeholder} />
                             </span>
                             <span
@@ -1236,19 +1239,19 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                                   ? "bg-emerald-100 text-emerald-800"
                                   : s.sentiment === "negative"
                                     ? "bg-red-100 text-red-800"
-                                    : "bg-slate-200 text-slate-700"
+                                    : "bg-zinc-200 text-zinc-700"
                               }`}
                             >
                               {s.sentiment}
                             </span>
-                            <span className="text-slate-700">
+                            <span className="text-zinc-700">
                               <ResearchMarkdownInline source={s.impact} />
                             </span>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-slate-500 text-sm">No items. Edit to add.</p>
+                      <p className="text-zinc-500 text-sm">No items. Edit to add.</p>
                     )}
                     {canEdit && (
                       <button type="button" onClick={() => startEditingStakeholderImpacts(peopleLens.stakeholder_impacts ?? [])} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700">
@@ -1263,7 +1266,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           {(peopleLens.execution_risks?.length ?? 0) > 0 && (
             <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-4 shadow-sm">
               <Section title="Execution risks">
-                <p className="mb-2 text-sm text-slate-600">
+                <p className="mb-2 text-sm text-zinc-600">
                   Risks to successful execution: adoption, resistance, capability gaps, coordination.
                 </p>
                 {canEdit ? (
@@ -1275,7 +1278,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     hideSaveHint
                   />
                 ) : peopleLens.execution_risks?.length ? (
-                  <ul className="list-inside list-disc space-y-1.5 text-slate-700">
+                  <ul className="list-inside list-disc space-y-1.5 text-zinc-700">
                     {peopleLens.execution_risks.map((r, i) => (
                       <li key={i}>
                         <ResearchMarkdownInline source={r} />
@@ -1283,7 +1286,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-slate-500 text-sm">No items.</p>
+                  <p className="text-zinc-500 text-sm">No items.</p>
                 )}
               </Section>
             </div>
@@ -1319,15 +1322,15 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           {showIntegratedBriefToggle && (
             <div className="mb-4 flex flex-col gap-2 border-b border-indigo-200/80 pb-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Brief view</span>
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">
+                <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Brief view</span>
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 shadow-sm">
                   <button
                     type="button"
                     onClick={() => setBriefTab("standard")}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium ${
                       briefTab === "standard"
                         ? "bg-indigo-600 text-white"
-                        : "text-slate-600 hover:bg-slate-50"
+                        : "text-zinc-600 hover:bg-zinc-50"
                     }`}
                   >
                     Standard
@@ -1338,7 +1341,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     className={`rounded-md px-3 py-1.5 text-xs font-medium ${
                       briefTab === "comprehensive"
                         ? "bg-indigo-600 text-white"
-                        : "text-slate-600 hover:bg-slate-50"
+                        : "text-zinc-600 hover:bg-zinc-50"
                     }`}
                   >
                     Research &amp; variants
@@ -1349,7 +1352,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     type="button"
                     onClick={() => void generateComprehensiveBrief()}
                     disabled={comprehensiveGenerating}
-                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
                   >
                     {comprehensiveGenerating
                       ? "Working…"
@@ -1360,7 +1363,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 ) : null}
               </div>
               {briefTab === "comprehensive" && (
-                <p className="text-xs leading-relaxed text-slate-600">
+                <p className="text-xs leading-relaxed text-zinc-600">
                   Integrated brief merges the base lens analysis with all research tasks and every saved analysis
                   version on this run. It is read-only; chat and edits still use the standard brief unless you
                   change that later.
@@ -1376,20 +1379,20 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
             result.decision_brief_comprehensive ? (
               <>
                 <div className="min-w-0">
-                  <h2 className="text-lg font-semibold text-slate-900">
+                  <h2 className="text-lg font-semibold text-zinc-900">
                     {result.decision_brief_comprehensive.title || "Decision brief"}
                   </h2>
                 </div>
                 <div className="mt-3 space-y-3">
                   <div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Summary</h3>
-                    <div className="mt-2 text-slate-800">
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Summary</h3>
+                    <div className="mt-2 text-zinc-800">
                       <ResearchMarkdown source={result.decision_brief_comprehensive.summary ?? ""} />
                     </div>
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Recommendation</h3>
-                    <div className="mt-2 text-slate-800">
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Recommendation</h3>
+                    <div className="mt-2 text-zinc-800">
                       <ResearchMarkdown
                         source={
                           result.decision_brief_comprehensive.recommendation?.includes("\n")
@@ -1405,10 +1408,10 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   {result.decision_brief_comprehensive.key_considerations &&
                     result.decision_brief_comprehensive.key_considerations.length > 0 && (
                       <div>
-                        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">
                           Key considerations
                         </h3>
-                        <ul className="mt-2 list-inside list-disc text-slate-700">
+                        <ul className="mt-2 list-inside list-disc text-zinc-700">
                           {result.decision_brief_comprehensive.key_considerations.map((k, i) => (
                             <li key={i}>
                               <ResearchMarkdownInline source={k} />
@@ -1420,8 +1423,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   {result.decision_brief_comprehensive.next_steps &&
                     result.decision_brief_comprehensive.next_steps.length > 0 && (
                       <div>
-                        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Next steps</h3>
-                        <ul className="mt-2 list-inside list-disc text-slate-700">
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Next steps</h3>
+                        <ul className="mt-2 list-inside list-disc text-zinc-700">
                           {result.decision_brief_comprehensive.next_steps.map((n, i) => (
                             <li key={i}>
                               <ResearchMarkdownInline source={n} />
@@ -1433,7 +1436,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   {result.decision_brief_comprehensive.custom_sections &&
                     result.decision_brief_comprehensive.custom_sections.length > 0 && (
                       <div className="mt-4 space-y-3 border-t border-indigo-200/80 pt-4">
-                        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">
                           Additional sections
                         </h3>
                         {result.decision_brief_comprehensive.custom_sections.map((section, i) => (
@@ -1441,18 +1444,18 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                             key={i}
                             className="rounded-lg border border-indigo-200/80 bg-white/90 p-4 shadow-sm"
                           >
-                            <h4 className="text-sm font-semibold text-slate-700">
+                            <h4 className="text-sm font-semibold text-zinc-700">
                               {section.heading?.trim() ? (
                                 <ResearchMarkdownInline source={section.heading} />
                               ) : (
                                 "Section"
                               )}
                             </h4>
-                            <div className="mt-2 text-slate-700">
+                            <div className="mt-2 text-zinc-700">
                               {section.content?.trim() ? (
                                 <ResearchMarkdown source={section.content} />
                               ) : (
-                                <p className="text-sm text-slate-400 italic">No content.</p>
+                                <p className="text-sm text-zinc-400 italic">No content.</p>
                               )}
                             </div>
                           </div>
@@ -1462,9 +1465,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                 </div>
               </>
             ) : (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white/60 px-4 py-6 text-center">
-                <p className="text-sm font-medium text-slate-800">No integrated brief yet</p>
-                <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+              <div className="rounded-lg border border-dashed border-zinc-300 bg-white/60 px-4 py-6 text-center">
+                <p className="text-sm font-medium text-zinc-800">No integrated brief yet</p>
+                <p className="mx-auto mt-2 max-w-md text-sm text-zinc-600">
                   Generate one to fold in everything from the research panel and every saved analysis version.
                   Your standard brief stays the default for editing.
                 </p>
@@ -1483,24 +1486,24 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       persistBrief();
                     }}
                     variant="inline"
-                    className="text-lg font-semibold text-slate-900"
+                    className="text-lg font-semibold text-zinc-900"
                   />
                 ) : (
-                  <h2 className="text-lg font-semibold text-slate-900">
+                  <h2 className="text-lg font-semibold text-zinc-900">
                     {result.decision_brief.title || "Decision brief"}
                   </h2>
                 )}
               </div>
               <div className="mt-3">
                 {isStubBrief ? (
-                  <p className="text-slate-500 italic">
+                  <p className="text-zinc-500 italic">
                     Brief synthesis not yet implemented. Your answers were used to re-run the lenses above; a
                     summarized recommendation will appear here once synthesis is added.
                   </p>
                 ) : canEdit && briefDraft ? (
                   <>
                     <div className="mt-3">
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Summary</h2>
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Summary</h2>
                       <ClarificationAnswerEditor
                         ref={summaryRef}
                         editorKey="brief.summary"
@@ -1514,7 +1517,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       />
                     </div>
                     <div className="mt-3">
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Recommendation</h2>
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Recommendation</h2>
                       <ClarificationAnswerEditor
                         ref={recommendationBodyRef}
                         editorKey="brief.recommendation_body"
@@ -1532,7 +1535,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       />
                     </div>
                     <div className="mt-3">
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Key considerations</h2>
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Key considerations</h2>
                       <div className="mt-2">
                         <LensBoxEditor
                           ref={keyConsiderationsRef}
@@ -1548,7 +1551,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       </div>
                     </div>
                     <div className="mt-3">
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Next steps</h2>
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Next steps</h2>
                       <div className="mt-2">
                         <LensBoxEditor
                           ref={nextStepsRef}
@@ -1567,10 +1570,10 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                   </>
                 ) : (
                   <>
-                    <div className="text-slate-800">
+                    <div className="text-zinc-800">
                       <ResearchMarkdown source={result.decision_brief.summary ?? ""} />
                     </div>
-                    <div className="mt-3 text-slate-800">
+                    <div className="mt-3 text-zinc-800">
                       <ResearchMarkdown
                         source={
                           result.decision_brief.recommendation?.includes("\n")
@@ -1581,7 +1584,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       />
                     </div>
                     {result.decision_brief.key_considerations?.length > 0 && (
-                      <ul className="mt-2 list-inside list-disc text-slate-700">
+                      <ul className="mt-2 list-inside list-disc text-zinc-700">
                         {result.decision_brief.key_considerations.map((k, i) => (
                           <li key={i}>
                             <ResearchMarkdownInline source={k} />
@@ -1590,7 +1593,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       </ul>
                     )}
                     {result.decision_brief.next_steps?.length > 0 && (
-                      <ul className="mt-2 list-inside list-disc text-slate-700">
+                      <ul className="mt-2 list-inside list-disc text-zinc-700">
                         {result.decision_brief.next_steps.map((n, i) => (
                           <li key={i}>
                             <ResearchMarkdownInline source={n} />
@@ -1630,13 +1633,13 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       saveBrief({ custom_sections: updatedSections });
                     }}
                     variant="inline"
-                    className="text-sm font-semibold uppercase tracking-wide text-slate-600"
+                    className="text-sm font-semibold uppercase tracking-wide text-zinc-600"
                   />
-                  <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2">
+                  <div className="mt-2 min-w-0 rounded-md border border-zinc-100 bg-white px-3 py-2">
                     {section.content?.trim() ? (
                       <ResearchMarkdown source={section.content} />
                     ) : (
-                      <p className="text-sm text-slate-400 italic">No section body yet.</p>
+                      <p className="text-sm text-zinc-400 italic">No section body yet.</p>
                     )}
                   </div>
                   <details className="mt-2">
@@ -1654,7 +1657,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                       }}
                       spellCheck={false}
                       rows={12}
-                      className="mt-2 w-full resize-y rounded-md border border-slate-200 bg-slate-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="mt-2 w-full resize-y rounded-md border border-zinc-200 bg-zinc-50/80 px-3 py-2 font-mono text-xs leading-relaxed text-zinc-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                       aria-label={`Variant section ${i + 1} markdown source`}
                     />
                   </details>
@@ -1665,18 +1668,18 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
             <>
               {result.decision_brief.custom_sections?.map((section, i) => (
                 <div key={i} className="rounded-lg border border-amber-200/80 bg-white/90 p-4 shadow-sm">
-                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-600">
                     {section.heading?.trim() ? (
                       <ResearchMarkdownInline source={section.heading} />
                     ) : (
                       "Additional section"
                     )}
                   </h3>
-                  <div className="mt-2 min-w-0 rounded-md border border-slate-100 bg-white px-3 py-2 text-slate-700">
+                  <div className="mt-2 min-w-0 rounded-md border border-zinc-100 bg-white px-3 py-2 text-zinc-700">
                     {section.content?.trim() ? (
                       <ResearchMarkdown source={section.content} />
                     ) : (
-                      <p className="text-sm text-slate-400 italic">No content.</p>
+                      <p className="text-sm text-zinc-400 italic">No content.</p>
                     )}
                   </div>
                 </div>

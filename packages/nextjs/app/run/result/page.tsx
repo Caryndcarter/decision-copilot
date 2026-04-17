@@ -171,14 +171,19 @@ function RunResultContent() {
 
   if (missing) {
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-          <div className="mx-auto max-w-3xl px-6 py-4">
-            <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
+      <main className="min-h-screen bg-zinc-50">
+        <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+          <div className="mx-auto max-w-3xl px-6 py-3 flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
           </div>
-        </header>
+        </nav>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <p className="mt-4 text-slate-600">
+          <p className="mt-4 text-zinc-600">
             {loadError ?? "No run result in this session. Start from the intake form."}
           </p>
           <p className="mt-6">
@@ -193,14 +198,19 @@ function RunResultContent() {
 
   if (result === null) {
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-          <div className="mx-auto max-w-3xl px-6 py-4">
-            <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
+      <main className="min-h-screen bg-zinc-50">
+        <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+          <div className="mx-auto max-w-3xl px-6 py-3 flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
           </div>
-        </header>
+        </nav>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <p className="text-slate-600">Loading…</p>
+          <p className="text-zinc-600">Loading…</p>
         </div>
       </main>
     );
@@ -256,34 +266,62 @@ function RunResultContent() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm print:static print:shadow-none print:border-none">
-        <div className="mx-auto max-w-3xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
-          <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis{" "}
-            <span className="font-medium text-slate-600">— {currentRunLabel}</span>
+    <main className="min-h-screen bg-zinc-50">
+      {/* Nav — matches landing/intake/chat */}
+      <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm print:hidden">
+        <div className="mx-auto max-w-3xl px-6 py-3 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </div>
+            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/run/chat${result.run_id ? `?run_id=${result.run_id}` : ""}`}
+              className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
+            >
+              Chat view
+            </Link>
+            <Link
+              href="/intake"
+              className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
+            >
+              New decision
+            </Link>
+          </div>
+        </div>
+      </nav>
+
+      {/* Toolbar */}
+      <header className="border-b border-zinc-200 bg-white shadow-sm print:static print:shadow-none print:border-none">
+        <div className="mx-auto max-w-3xl px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+          <h1 className="text-base font-semibold text-zinc-900">
+            Decision Brief <span className="font-normal text-zinc-500">— {currentRunLabel}</span>
           </h1>
-          <div className="flex items-center gap-3 flex-wrap print:hidden">
+          <div className="flex items-center gap-2 flex-wrap print:hidden">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setPostureDropdownOpen((o) => !o)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
               >
                 {currentRunLabel}
-                <span className="text-slate-400">▾</span>
+                <span className="text-zinc-400">▾</span>
               </button>
               {postureDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
-                  <ul className="absolute left-0 top-full z-20 mt-1 min-w-[200px] rounded-md border border-slate-200 bg-white py-1 shadow-lg" role="listbox">
+                  <ul className="absolute left-0 top-full z-20 mt-1 min-w-[200px] rounded-md border border-zinc-200 bg-white py-1 shadow-lg" role="listbox">
                     {runsForDropdown.map((r) => (
                       <li key={r.run_id}>
                         <Link
                           href={`/run/result?run_id=${r.run_id}`}
-                          className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-indigo-50 font-medium text-indigo-800" : "text-slate-700 hover:bg-slate-50"}`}
+                          className={`block px-3 py-2 text-sm ${r.run_id === result.run_id ? "bg-indigo-50 font-medium text-indigo-800" : "text-zinc-700 hover:bg-zinc-50"}`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
                           {runShortChromeLabel(r)}
@@ -295,12 +333,6 @@ function RunResultContent() {
                 </>
               )}
             </div>
-            <Link
-              href={`/run/chat${result.run_id ? `?run_id=${result.run_id}` : ""}`}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
-            >
-              Chat view
-            </Link>
             <button
               type="button"
               onClick={() => {
@@ -313,39 +345,33 @@ function RunResultContent() {
                 window.addEventListener("afterprint", () => { document.title = prev; }, { once: true });
                 window.print();
               }}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
             >
               Download PDF
             </button>
-            <Link
-              href="/intake"
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
-            >
-              New intake
-            </Link>
           </div>
         </div>
       </header>
 
       {showRerunModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => !rerunSubmitting && setShowRerunModal(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-slate-900">Run with different posture</h2>
-            <p className="mt-1 text-sm text-slate-600">
+          <div className="fixed inset-0 bg-zinc-900/50" aria-hidden onClick={() => !rerunSubmitting && setShowRerunModal(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-lg border border-zinc-200 bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-zinc-900">Run with different posture</h2>
+            <p className="mt-1 text-sm text-zinc-600">
               Re-run the same analysis (same situation, constraints, and your clarification answers) with a different posture.
             </p>
             <div className="mt-4 space-y-4">
               {availablePostures.length === 0 ? (
-                <p className="text-sm text-slate-600">You&apos;ve already run all postures for this decision. Use the dropdown above to switch between them.</p>
+                <p className="text-sm text-zinc-600">You&apos;ve already run all postures for this decision. Use the dropdown above to switch between them.</p>
               ) : (
               <div>
-                <label htmlFor="rerun-posture-result" className="block text-sm font-medium text-slate-700">Posture</label>
+                <label htmlFor="rerun-posture-result" className="block text-sm font-medium text-zinc-700">Posture</label>
                 <select
                   id="rerun-posture-result"
                   value={availablePostures.includes(rerunPosture) ? rerunPosture : availablePostures[0]}
                   onChange={(e) => setRerunPosture(e.target.value as Posture)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-zinc-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   {availablePostures.map((p) => (
                     <option key={p} value={p}>{runPostureLabel(p)}</option>
@@ -355,28 +381,28 @@ function RunResultContent() {
               )}
               {rerunPosture === "pressure_test" && availablePostures.length > 0 && (
                 <div>
-                  <label htmlFor="rerun-leaning-result" className="block text-sm font-medium text-slate-700">Leaning toward</label>
+                  <label htmlFor="rerun-leaning-result" className="block text-sm font-medium text-zinc-700">Leaning toward</label>
                   <input
                     id="rerun-leaning-result"
                     type="text"
                     value={rerunLeaningDirection}
                     onChange={(e) => setRerunLeaningDirection(e.target.value)}
                     placeholder="e.g. Option A"
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-zinc-800 placeholder-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
                 </div>
               )}
               {configuredProviders.length >= 2 && availablePostures.length > 0 && (
-                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-zinc-700">
                   <input
                     type="checkbox"
                     checked={rerunAllProviders}
                     onChange={(e) => setRerunAllProviders(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    className="mt-0.5 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   <span>
                     <span className="font-medium">All providers (simultaneous)</span>
-                    <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                    <span className="mt-0.5 block text-xs font-normal text-zinc-500">
                       Run OpenAI, Anthropic, and Google Gemini in parallel for this posture—same as on the intake form.
                     </span>
                   </span>
@@ -385,7 +411,7 @@ function RunResultContent() {
               {rerunError && <p className="text-sm text-red-600">{rerunError}</p>}
             </div>
             <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={() => !rerunSubmitting && setShowRerunModal(false)} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <button type="button" onClick={() => !rerunSubmitting && setShowRerunModal(false)} className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
                 Cancel
               </button>
               <button
@@ -403,8 +429,8 @@ function RunResultContent() {
 
       <div className="mx-auto max-w-3xl px-6 py-8">
         {result.variants && result.variants.length > 0 && (
-          <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Analysis versions</h3>
+          <div className="mb-6 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Analysis versions</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -415,7 +441,7 @@ function RunResultContent() {
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   activeVariantId === null
                     ? "bg-indigo-600 text-white"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50"
                 }`}
               >
                 Base analysis
@@ -426,7 +452,7 @@ function RunResultContent() {
                   className={`inline-flex items-stretch overflow-hidden rounded-md border shadow-sm ${
                     activeVariantId === v.variant_id
                       ? "border-indigo-600 ring-1 ring-indigo-600"
-                      : "border-slate-300"
+                      : "border-zinc-300"
                   }`}
                 >
                   <button
@@ -441,7 +467,7 @@ function RunResultContent() {
                     className={`px-3 py-1.5 text-sm font-medium ${
                       activeVariantId === v.variant_id
                         ? "bg-indigo-600 text-white"
-                        : "bg-white text-slate-700 hover:bg-slate-50"
+                        : "bg-white text-zinc-700 hover:bg-zinc-50"
                     }`}
                   >
                     {v.label}
@@ -454,7 +480,7 @@ function RunResultContent() {
                       e.stopPropagation();
                       setDeleteVariantConfirm({ variantId: v.variant_id, label: v.label });
                     }}
-                    className="border-l border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-500 hover:bg-red-50 hover:text-red-700"
+                    className="border-l border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-500 hover:bg-red-50 hover:text-red-700"
                   >
                     ×
                   </button>
@@ -462,7 +488,7 @@ function RunResultContent() {
               ))}
             </div>
             {activeVariant && (
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-zinc-500">
                 Created {new Date(activeVariant.created_at).toLocaleString()}
               </p>
             )}
@@ -539,18 +565,18 @@ function RunResultContent() {
                 const sectionsWithBody = (rc.sections ?? []).filter((s) => isMeaningfulResearchText(s.body));
                 const hasMain = Boolean(rc.main_answer && isMeaningfulResearchText(rc.main_answer));
                 return (
-                  <div key={rc.research_id} className="rounded-md border border-violet-100 bg-slate-50/60 p-4">
+                  <div key={rc.research_id} className="rounded-md border border-violet-100 bg-zinc-50/60 p-4">
                     <div className="mb-3">
-                      <p className="text-sm font-semibold leading-snug text-slate-800">{primary}</p>
+                      <p className="text-sm font-semibold leading-snug text-zinc-800">{primary}</p>
                       {secondary ? (
-                        <p className="mt-1 text-xs font-normal text-slate-500">{secondary}</p>
+                        <p className="mt-1 text-xs font-normal text-zinc-500">{secondary}</p>
                       ) : null}
                     </div>
                     <div className="space-y-4">
                       {hasMain && <ResearchMarkdown source={rc.main_answer!} />}
                       {sectionsWithBody.map((s, j) => (
                         <section key={j}>
-                          <h4 className="text-sm font-semibold text-slate-900">
+                          <h4 className="text-sm font-semibold text-zinc-900">
                             <ResearchMarkdownInline source={s.heading} />
                           </h4>
                           <div className="mt-1.5">
@@ -559,7 +585,7 @@ function RunResultContent() {
                         </section>
                       ))}
                       {!hasMain && sectionsWithBody.length === 0 && (
-                        <p className="text-sm text-slate-500">No content stored for this research task.</p>
+                        <p className="text-sm text-zinc-500">No content stored for this research task.</p>
                       )}
                     </div>
                   </div>
@@ -573,12 +599,12 @@ function RunResultContent() {
           <button
             type="button"
             onClick={() => setShowRaw((v) => !v)}
-            className="text-sm text-slate-500 underline hover:text-slate-700"
+            className="text-sm text-zinc-500 underline hover:text-zinc-700"
           >
             {showRaw ? "Hide raw JSON" : "View raw JSON"}
           </button>
           {showRaw && rawJson && (
-            <pre className="mt-2 overflow-x-auto rounded-lg border border-slate-200 bg-white p-4 text-xs text-slate-600">
+            <pre className="mt-2 overflow-x-auto rounded-lg border border-zinc-200 bg-white p-4 text-xs text-zinc-600">
               {rawJson}
             </pre>
           )}
@@ -611,9 +637,9 @@ export default function RunResultPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-slate-50">
+        <main className="min-h-screen bg-zinc-50">
           <div className="mx-auto max-w-2xl px-6 py-12">
-            <p className="text-slate-600">Loading…</p>
+            <p className="text-zinc-600">Loading…</p>
           </div>
         </main>
       }
