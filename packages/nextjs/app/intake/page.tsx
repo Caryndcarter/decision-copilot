@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { DemoScenarioId } from "@/types/decision";
 
 const RUN_RESULT_KEY = "decisionRunResult";
@@ -261,31 +262,47 @@ export default function IntakePage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-        <div className="mx-auto max-w-2xl px-6 py-4">
-          <h1 className="text-xl font-semibold text-slate-900">Decision intake</h1>
-          <p className="mt-0.5 text-sm text-slate-600">
-            Describe your decision and how you'd like to explore it.
+    <main className="min-h-screen bg-zinc-50">
+      {/* Nav — matches landing page */}
+      <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+        <div className="mx-auto max-w-3xl px-6 py-4 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </div>
+            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+          </Link>
+        </div>
+      </nav>
+
+      {/* Page header */}
+      <div className="border-b border-zinc-200 bg-white">
+        <div className="mx-auto max-w-3xl px-6 py-8">
+          <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">New decision</h1>
+          <p className="mt-1.5 text-sm text-zinc-500">
+            Describe your situation and how you'd like the AI to approach it.
           </p>
         </div>
-      </header>
-      <div className="mx-auto max-w-2xl px-6 py-8">
+      </div>
+
+      <div className="mx-auto max-w-3xl px-6 py-8">
         {/* Demo scenarios */}
-        <div className="mb-8 rounded-lg border-2 border-dashed border-violet-300 bg-violet-50/50 p-4">
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-violet-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
+        <div className="mb-8 rounded-xl border border-indigo-200 bg-indigo-50/60 p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-indigo-700">
               Demo
             </span>
-            <p className="text-sm text-violet-700">Load a sample scenario to try it out</p>
+            <p className="text-sm text-indigo-700 font-medium">Load a sample scenario to try it out</p>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             {DEMO_SCENARIOS.map((demo) => (
               <button
                 key={demo.id}
                 type="button"
                 onClick={() => loadDemo(demo.id)}
-                className="rounded-md border border-violet-300 bg-white px-3 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-100 hover:border-violet-400"
+                className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-colors"
               >
                 {demo.label}
               </button>
@@ -293,9 +310,9 @@ export default function IntakePage() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-8">
+        <form onSubmit={handleSubmit} className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm space-y-7">
           <div>
-            <label htmlFor="situation" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="situation" className="block text-sm font-medium text-zinc-700">
               Situation <span className="text-red-500">*</span>
             </label>
             <textarea
@@ -305,12 +322,12 @@ export default function IntakePage() {
               value={situation}
               onChange={(e) => setSituation(e.target.value)}
               placeholder="e.g. Switching from MongoDB to PostgreSQL"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 placeholder-zinc-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label htmlFor="constraints" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="constraints" className="block text-sm font-medium text-zinc-700">
               Constraints <span className="text-red-500">*</span>
             </label>
             <textarea
@@ -320,12 +337,12 @@ export default function IntakePage() {
               value={constraints}
               onChange={(e) => setConstraints(e.target.value)}
               placeholder="e.g. 3 months, 2 developers"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 placeholder-zinc-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label htmlFor="posture" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="posture" className="block text-sm font-medium text-zinc-700">
               Posture <span className="text-red-500">*</span>
             </label>
             <select
@@ -333,7 +350,7 @@ export default function IntakePage() {
               required
               value={posture}
               onChange={(e) => setPosture(e.target.value as (typeof POSTURES)[number]["value"])}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               {POSTURES.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -345,7 +362,7 @@ export default function IntakePage() {
 
           {showLeaningDirection && (
             <div>
-              <label htmlFor="leaning_direction" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="leaning_direction" className="block text-sm font-medium text-zinc-700">
                 Leaning toward <span className="text-red-500">*</span>
               </label>
               <input
@@ -354,21 +371,21 @@ export default function IntakePage() {
                 value={leaningDirection}
                 onChange={(e) => setLeaningDirection(e.target.value)}
                 placeholder="e.g. Migrating to PostgreSQL"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 placeholder-zinc-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
           )}
 
           {availableProviders.length > 1 && (
             <div>
-              <label htmlFor="llm_provider" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="llm_provider" className="block text-sm font-medium text-zinc-700">
                 AI provider
               </label>
               <select
                 id="llm_provider"
                 value={llmProvider}
                 onChange={(e) => setLlmProvider(e.target.value as ProviderValue)}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 {LLM_PROVIDERS.filter((p) => availableProviders.includes(p.value)).map((p) => (
                   <option key={p.value} value={p.value}>
@@ -380,7 +397,7 @@ export default function IntakePage() {
           )}
 
           <div>
-            <label htmlFor="knowns_assumptions" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="knowns_assumptions" className="block text-sm font-medium text-zinc-700">
               What I know / am assuming
             </label>
             <textarea
@@ -389,12 +406,12 @@ export default function IntakePage() {
               value={knownsAssumptions}
               onChange={(e) => setKnownsAssumptions(e.target.value)}
               placeholder="Optional"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 placeholder-zinc-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label htmlFor="unknowns" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="unknowns" className="block text-sm font-medium text-zinc-700">
               What I don’t know
             </label>
             <textarea
@@ -403,7 +420,7 @@ export default function IntakePage() {
               value={unknowns}
               onChange={(e) => setUnknowns(e.target.value)}
               placeholder="Optional"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 placeholder-zinc-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
