@@ -829,9 +829,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
     <div className={className}>
       <div
         id="rc-decision-brief-title"
-        className="scroll-mt-32 sticky top-[4.75rem] z-30 mb-4 border-b border-zinc-200/90 bg-white/95 py-2.5 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-white/85 print:static print:top-auto print:z-auto print:border-zinc-200 print:shadow-none sm:top-20"
+        className="scroll-mt-32 sticky top-[4.75rem] z-30 mb-4 border-b border-zinc-200 bg-white py-3 shadow-sm backdrop-blur-sm supports-[backdrop-filter]:bg-white/95 print:static print:top-auto print:z-auto print:shadow-none sm:top-20"
       >
-        <h2 className="text-lg font-semibold leading-snug text-zinc-900 sm:text-xl">{stickyBriefBannerTitle}</h2>
+        <h2 className="text-xl font-bold leading-snug text-zinc-900">{stickyBriefBannerTitle}</h2>
       </div>
       {/* Context — always expanded; includes “updated after clarification” when applicable */}
       <CollapsibleBlock
@@ -903,9 +903,9 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
       </CollapsibleBlock>
 
       {showAnalysisSectionBar ? (
-        <div className="mb-6 overflow-hidden rounded-lg border border-zinc-200 bg-white text-xs shadow-sm">
-          <div className="border-b border-zinc-200/80 bg-zinc-50/80 px-3 py-2.5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-600">Analysis sections</h2>
+        <div className="mb-6 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 text-xs shadow-md">
+          <div className="border-b border-zinc-700/60 px-3 py-2.5">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-300">Analysis sections</h2>
             <p className="mt-0.5 max-w-2xl text-[0.8125rem] font-normal normal-case leading-snug text-zinc-500">
               Lenses, brief, and research output below can be opened or closed. Use the links to jump and open a
               section, or expand or collapse all at once.
@@ -913,7 +913,7 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 flex-1 min-w-0">
-              <span className="text-zinc-400">Jump to:</span>
+              <span className="text-zinc-500">Jump to:</span>
               {([
                 ...(riskLens ? [{ key: "riskAnalysis", label: "Risk", href: "#rc-risk" }] : []),
                 ...(reversibilityLens ? [{ key: "reversibility", label: "Reversibility", href: "#rc-reversibility" }] : []),
@@ -939,18 +939,18 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
                     }
                     toggleSection(key, true);
                   }}
-                  className="text-zinc-500 hover:text-indigo-600 hover:underline"
+                  className="text-zinc-400 hover:text-indigo-400 hover:underline"
                 >
                   {label}
                 </a>
               ))}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={expandAll} className="text-zinc-500 hover:text-indigo-600">
+              <button type="button" onClick={expandAll} className="text-zinc-400 hover:text-indigo-400">
                 Expand all
               </button>
-              <span className="text-zinc-300">·</span>
-              <button type="button" onClick={collapseAll} className="text-zinc-500 hover:text-indigo-600">
+              <span className="text-zinc-600">·</span>
+              <button type="button" onClick={collapseAll} className="text-zinc-400 hover:text-indigo-400">
                 Collapse all
               </button>
             </div>
@@ -963,7 +963,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
         <CollapsibleBlock
           id="rc-risk"
           title="Risk analysis"
-          className="mt-0 border-rose-200 bg-rose-50/30"
+          className="mt-0 border-zinc-700"
+          darkHeader
           open={openSections.riskAnalysis}
           onOpenChange={(v) => toggleSection("riskAnalysis", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
@@ -1137,7 +1138,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
         <CollapsibleBlock
           id="rc-reversibility"
           title="Reversibility"
-          className="mt-6 border-amber-200 bg-amber-50/40"
+          className="mt-6 border-zinc-700"
+          darkHeader
           open={openSections.reversibility}
           onOpenChange={(v) => toggleSection("reversibility", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
@@ -1206,7 +1208,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
         <CollapsibleBlock
           id="rc-people"
           title="People & stakeholders"
-          className="mt-6 border-violet-200 bg-violet-50/40"
+          className="mt-6 border-zinc-700"
+          darkHeader
           open={openSections.people}
           onOpenChange={(v) => toggleSection("people", v)}
           bodyClassName="space-y-4 px-3 pb-4 pt-1"
@@ -1315,7 +1318,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
               </span>
             ) : undefined
           }
-          className="mt-6 scroll-mt-32 border-indigo-200 bg-indigo-50"
+          className="mt-6 scroll-mt-32 border-zinc-700"
+          darkHeader
           open={openSections.brief}
           onOpenChange={(v) => toggleSection("brief", v)}
         >
