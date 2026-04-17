@@ -7,11 +7,11 @@
  *
  * Override anytime: `DECISION_BRIEF_PROFILE=flexibility` or `DECISION_BRIEF_PROFILE=delete`.
  *
- * Branch default: `ai-flexibility` → `flexibility`; `ai-delete` → `delete` (change `PROFILE_FROM_BRANCH` when merging).
+ * Branch default: set `PROFILE_FROM_BRANCH` to `flexibility` on `ai-flexibility` and `delete` on `ai-delete`.
  */
 export type BriefProfile = "flexibility" | "delete";
 
-const PROFILE_FROM_BRANCH: BriefProfile = "delete";
+const PROFILE_FROM_BRANCH: BriefProfile = "flexibility";
 
 function profileFromEnv(): BriefProfile | null {
   const v = process.env.DECISION_BRIEF_PROFILE?.trim().toLowerCase();
