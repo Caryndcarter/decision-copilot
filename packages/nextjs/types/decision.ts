@@ -200,11 +200,24 @@ export interface RunVariant {
 // 6) ProviderSynthesis (cross-provider comparison)
 // ============================================
 
+/** Deep link into a provider run’s analysis (chat page fragment). */
+export interface SynthesisSourceRef {
+  /** Display label matching synthesis headers: OpenAI, Anthropic, Google Gemini */
+  provider: string;
+  section: "risk" | "reversibility" | "people" | "brief" | "variants" | "context" | "research";
+  /** When section is research — copy from [research_id:…] in the synthesis prompt */
+  research_id?: string;
+  /** When a specific saved variant is meant */
+  variant_id?: string;
+}
+
 export interface SynthesisPoint {
   area: string;
   description: string;
   /** Which provider(s) raised this point */
   providers: LLMProviderName[];
+  /** Optional: concrete UI sections this point draws from (for deep links) */
+  source_refs?: SynthesisSourceRef[];
 }
 
 export interface ProviderSynthesis {

@@ -20,11 +20,17 @@ import type {
   LensOutput,
   DecisionBrief,
   ProviderSynthesis,
-  ResearchCompletion,
   SynthesisPoint,
+  SynthesisSourceRef,
   LLMProviderName,
 } from "@/types/decision";
 import { normalizeSynthesisProviderLabel, runProviderLabel } from "@/lib/run-display-name";
+
+function truncateSynthesis(s: string, max: number): string {
+  const t = s.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  return t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…";
+}
 
 /** Internal representation of a run prepared for synthesis */
 interface RunEntry {
@@ -33,6 +39,40 @@ interface RunEntry {
   lensOutputs: LensOutput[];
   brief: DecisionBrief | undefined;
 }
+
+const sourceRefsItemSchema = {
+  type: "object",
+  properties: {
+    provider: {
+      type: "string",
+      description: "Exact provider label from ## headers (OpenAI, Anthropic, Google Gemini)",
+    },
+    section: {
+      type: "string",
+      enum: ["risk", "reversibility", "people", "brief", "variants", "context", "research"],
+      description:
+        "Which subsection of that provider's run supports this point: lens names, brief, variants block, intake context, or research task",
+    },
+    research_id: {
+      type: "string",
+      description: "When section is research, UUID from [research_id:uuid] in that provider's block; omit if unknown",
+    },
+    variant_id: {
+      type: "string",
+      description: "When citing a specific variant, UUID from [variant_id:uuid] in that provider's block",
+    },
+  },
+  required: ["provider", "section"],
+  additionalProperties: false,
+} as const;
+
+const sourceRefsArraySchema = {
+  type: "array",
+  maxItems: 8,
+  items: sourceRefsItemSchema,
+  description:
+    "Optional: concrete page sections this point draws from (for deep links). Omit or [] if unsure.",
+} as const;
 
 const SYNTHESIS_SCHEMA = {
   type: "object",
@@ -56,6 +96,7 @@ const SYNTHESIS_SCHEMA = {
             description:
               "Provider display names that raised this point — use EXACTLY the same spelling as the ## headers in the prompt (e.g. OpenAI, Anthropic, Google Gemini). For minority_opinions use exactly one provider per item.",
           },
+          source_refs: sourceRefsArraySchema,
         },
         required: ["area", "description", "providers"],
         additionalProperties: false,
@@ -74,6 +115,7 @@ const SYNTHESIS_SCHEMA = {
             items: { type: "string" },
             description: "Exact provider labels as in section headers (OpenAI, Anthropic, Google Gemini).",
           },
+          source_refs: sourceRefsArraySchema,
         },
         required: ["area", "description", "providers"],
         additionalProperties: false,
@@ -94,6 +136,7 @@ const SYNTHESIS_SCHEMA = {
             description:
               "Exactly one string: which single model raised this minority view — same label as its ## header (OpenAI, Anthropic, or Google Gemini).",
           },
+          source_refs: sourceRefsArraySchema,
         },
         required: ["area", "description", "providers"],
         additionalProperties: false,
@@ -107,7 +150,10 @@ const SYNTHESIS_SCHEMA = {
 function formatRunForPrompt(entry: RunEntry): string {
   const label = runProviderLabel(entry.run.llm_provider);
   const draftNote = entry.isDraft ? " *(pre-clarification draft — clarification questions not yet answered)*" : "";
-  const lines: string[] = [`## ${label}${draftNote}`];
+  const lines: string[] = [
+    `## ${label}${draftNote}`,
+    "_Cite **source_refs** using section ∈ {risk, reversibility, people, brief, variants, context, research}. Match [research_id:…] and [variant_id:…] tags in this block._",
+  ];
 
   if (entry.brief) {
     lines.push(`**Recommendation:** ${entry.brief.recommendation}`);
@@ -139,6 +185,51 @@ function formatRunForPrompt(entry: RunEntry): string {
       lines.push(`**Remaining uncertainty:**\n${out.remaining_uncertainty.map((u) => `- ${u}`).join("\n")}`);
   }
 
+  const variants = entry.run.variants ?? [];
+  if (variants.length > 0) {
+    lines.push(
+      "**Saved format variants (alternate briefs on this run):**\n" +
+        variants
+          .map((v) => {
+            const bits = [`- [variant_id:${v.variant_id}] **${v.label}** — ${truncateSynthesis(v.format_instruction, 140)}`];
+            if (v.decision_brief?.summary) bits.push(`  Brief summary: ${truncateSynthesis(v.decision_brief.summary, 220)}`);
+            const cs = v.decision_brief?.custom_sections?.[0];
+            if (cs?.heading && cs.content?.trim()) {
+              bits.push(
+                `  Custom section “${truncateSynthesis(cs.heading, 60)}”: ${truncateSynthesis(cs.content, 320)}`
+              );
+            }
+            return bits.join("\n");
+          })
+          .join("\n")
+    );
+  }
+
+  const rcs = entry.run.research_completions ?? [];
+  if (rcs.length > 0) {
+    const researchLines: string[] = ["**Research completed on this provider's run:**"];
+    for (const rc of rcs.slice(0, 5)) {
+      const head = rc.title?.trim() || rc.label || "Research";
+      const chunk: string[] = [`### ${head}`, `[research_id:${rc.research_id}]`];
+      if (rc.summary) chunk.push(`Key finding: ${truncateSynthesis(rc.summary, 200)}`);
+      if (rc.main_answer) {
+        chunk.push(
+          rc.main_answer.length > 450
+            ? truncateSynthesis(rc.main_answer, 450)
+            : rc.main_answer.trim()
+        );
+      } else if (rc.sections?.length) {
+        for (const s of rc.sections.slice(0, 2)) {
+          chunk.push(
+            `**${s.heading}:** ${s.body.length > 280 ? truncateSynthesis(s.body, 280) : s.body.trim()}`
+          );
+        }
+      }
+      researchLines.push(chunk.join("\n"));
+    }
+    lines.push(researchLines.join("\n\n"));
+  }
+
   return lines.join("\n\n");
 }
 
@@ -158,44 +249,14 @@ Your job is to identify:
 - **Majority view**: what most but not all models say — worth noting
 - **Minority opinions**: what only one model raised — potentially the most valuable, as it may catch something the others missed
 
-If research findings are provided, incorporate them into your synthesis — reference them when they support, challenge, or add nuance to what the models found. Do not ignore research findings.
+If research findings or saved format variants are provided under a provider, incorporate them into your synthesis — reference them when they support, challenge, or add nuance to the lens/brief comparison. Attribute observations to the correct provider section.
+
+When you can tie a consensus, majority, or minority point to a **specific subsection** (a lens, the brief, a research task, a variant, or intake context), populate **source_refs** on that JSON item so the product can show deep links into each provider's run.
 
 Be specific. Reference the actual content of each analysis. Do not pad with generalities.`;
 
-  // Collect deduplicated research completions from all runs
-  const researchById = new Map<string, ResearchCompletion>();
-  for (const entry of entries) {
-    for (const rc of entry.run.research_completions ?? []) {
-      if (!researchById.has(rc.research_id)) {
-        researchById.set(rc.research_id, rc);
-      }
-    }
-  }
-  const researchCompletions = [...researchById.values()];
-
-  const researchSection =
-    researchCompletions.length > 0
-      ? `\n\n---\n\n## Research findings (user-initiated)\nThe following research was run as part of this decision. Use these findings to enrich your synthesis.\n\n${researchCompletions
-          .map((rc) => {
-            const lines: string[] = [`### ${rc.label}`];
-            if (rc.summary) lines.push(`**Key finding:** ${rc.summary}`);
-            if (rc.main_answer) {
-              const excerpt =
-                rc.main_answer.length > 800
-                  ? rc.main_answer.slice(0, 800).replace(/\s+\S*$/, "") + "…"
-                  : rc.main_answer;
-              lines.push(excerpt);
-            } else if (rc.sections?.length) {
-              for (const s of rc.sections.slice(0, 3)) {
-                lines.push(
-                  `**${s.heading}:** ${s.body.length > 400 ? s.body.slice(0, 400).replace(/\s+\S*$/, "") + "…" : s.body}`
-                );
-              }
-            }
-            return lines.join("\n\n");
-          })
-          .join("\n\n---\n\n")}`
-      : "";
+  const hasAnyResearch = entries.some((e) => (e.run.research_completions?.length ?? 0) > 0);
+  const hasAnyVariants = entries.some((e) => (e.run.variants?.length ?? 0) > 0);
 
   const userContent = `## Decision being analysed
 
@@ -205,7 +266,7 @@ Be specific. Reference the actual content of each analysis. Do not pad with gene
 
 ---
 
-${entries.map(formatRunForPrompt).join("\n\n---\n\n")}${researchSection}
+${entries.map(formatRunForPrompt).join("\n\n---\n\n")}
 
 ---
 
@@ -214,9 +275,21 @@ In **every** consensus, majority_view, and minority_opinions item, the \`provide
 ${entries.map((e) => `- ${runProviderLabel(e.run.llm_provider)}`).join("\n")}
 - For **minority_opinions**, each item must include **exactly one** string: the model that alone raised that point. Do not omit \`providers\` or use aliases like "Google", "Claude", or "GPT" — use the labels listed above.
 
+### Optional \`source_refs\` (deep links for the UI)
+When you can identify **where** the evidence lives, add \`source_refs\`: an array of up to 8 objects \`{ "provider": "<same label as ## header>", "section": "<one of the enum>", "research_id"?: "<uuid>", "variant_id"?: "<uuid>" }\`.
+- **section** must be one of: \`risk\`, \`reversibility\`, \`people\`, \`brief\`, \`variants\`, \`context\`, \`research\`.
+- For **research**, include \`research_id\` copied from the \`[research_id:…]\` line under that research heading for that provider.
+- For a **specific variant**, use \`section\`: \`variants\` and \`variant_id\` from \`[variant_id:…]\` in that provider's block.
+- **context** = intake / situation block (\`#rc-context\`). **risk** / **reversibility** / **people** = those lens panels; **brief** = decision brief; **variants** = extra variant sections on that run.
+- Omit \`source_refs\` or use \`[]\` if you are unsure.
+
 ---
 
-Compare these ${entries.length} analyses. Identify consensus, majority views, and minority opinions across the models.${researchCompletions.length > 0 ? " Incorporate relevant research findings where they add signal." : ""}`;
+Compare these ${entries.length} analyses. Identify consensus, majority views, and minority opinions across the models.${
+    hasAnyResearch || hasAnyVariants
+      ? " Use per-provider research and variant sections where present—they may surface angles not visible in the base lens summaries alone."
+      : ""
+  }`;
 
   return [
     { role: "system", content: systemPrompt },
@@ -224,11 +297,86 @@ Compare these ${entries.length} analyses. Identify consensus, majority views, an
   ];
 }
 
+interface RawSynthesisPoint {
+  area?: string;
+  description?: string;
+  providers?: string[];
+  source_refs?: unknown;
+}
+
 interface RawSynthesisOutput {
   overall_summary?: string;
-  consensus?: Array<{ area?: string; description?: string; providers?: string[] }>;
-  majority_view?: Array<{ area?: string; description?: string; providers?: string[] }>;
-  minority_opinions?: Array<{ area?: string; description?: string; providers?: string[] }>;
+  consensus?: RawSynthesisPoint[];
+  majority_view?: RawSynthesisPoint[];
+  minority_opinions?: RawSynthesisPoint[];
+}
+
+function normalizeSourceRefSection(raw: string): SynthesisSourceRef["section"] | null {
+  const t = raw.toLowerCase().trim().replace(/\s+/g, "_");
+  const aliases: Record<string, SynthesisSourceRef["section"]> = {
+    risk: "risk",
+    risk_lens: "risk",
+    reversibility: "reversibility",
+    reversibility_lens: "reversibility",
+    people: "people",
+    people_lens: "people",
+    brief: "brief",
+    decision_brief: "brief",
+    variants: "variants",
+    variant: "variants",
+    context: "context",
+    intake: "context",
+    research: "research",
+    research_output: "research",
+  };
+  return aliases[t] ?? null;
+}
+
+function normalizeSourceRefs(
+  raw: unknown,
+  allowedProviderLabels: Set<string>,
+  entries: RunEntry[]
+): SynthesisSourceRef[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const researchIdsByProvider = new Map<string, Set<string>>();
+  const variantIdsByProvider = new Map<string, Set<string>>();
+  for (const e of entries) {
+    const lab = runProviderLabel(e.run.llm_provider);
+    researchIdsByProvider.set(
+      lab,
+      new Set((e.run.research_completions ?? []).map((r) => r.research_id).filter(Boolean))
+    );
+    variantIdsByProvider.set(
+      lab,
+      new Set((e.run.variants ?? []).map((v) => v.variant_id).filter(Boolean))
+    );
+  }
+
+  const out: SynthesisSourceRef[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const r = row as Record<string, unknown>;
+    const provider = String(r.provider ?? "").trim();
+    if (!allowedProviderLabels.has(provider)) continue;
+    const section = normalizeSourceRefSection(String(r.section ?? ""));
+    if (!section) continue;
+    let research_id = typeof r.research_id === "string" ? r.research_id.trim() : undefined;
+    if (section === "research" && research_id) {
+      const allowed = researchIdsByProvider.get(provider);
+      if (!allowed?.has(research_id)) research_id = undefined;
+    } else {
+      research_id = undefined;
+    }
+    let variant_id = typeof r.variant_id === "string" ? r.variant_id.trim() : undefined;
+    if (section === "variants" && variant_id) {
+      const allowed = variantIdsByProvider.get(provider);
+      if (!allowed?.has(variant_id)) variant_id = undefined;
+    } else {
+      variant_id = undefined;
+    }
+    out.push({ provider, section, research_id, variant_id });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function parseSynthesisOutput(parsed: unknown, entries: RunEntry[]): ProviderSynthesis {
@@ -255,12 +403,17 @@ function parseSynthesisOutput(parsed: unknown, entries: RunEntry[]): ProviderSyn
     return out as LLMProviderName[];
   }
 
-  function toPoints(items: RawSynthesisOutput["consensus"]): SynthesisPoint[] {
-    return (items ?? []).map((item) => ({
-      area: item.area?.trim() ?? "",
-      description: item.description?.trim() ?? "",
-      providers: canonicalProviderLabels(item.providers),
-    }));
+  function toPoints(items: RawSynthesisPoint[] | undefined): SynthesisPoint[] {
+    return (items ?? []).map((item) => {
+      const pt: SynthesisPoint = {
+        area: item.area?.trim() ?? "",
+        description: item.description?.trim() ?? "",
+        providers: canonicalProviderLabels(item.providers),
+      };
+      const refs = normalizeSourceRefs(item.source_refs, allowedLabels, entries);
+      if (refs) pt.source_refs = refs;
+      return pt;
+    });
   }
 
   const rawConsensus = toPoints(raw.consensus);
@@ -315,7 +468,7 @@ export async function runProviderSynthesis(runs: DecisionRunResult[]): Promise<P
   const response = await anthropic.run(messages, {
     schema: SYNTHESIS_SCHEMA,
     temperature: 0.4,
-    maxTokens: 2048,
+    maxTokens: 3072,
   });
 
   if (!response.parsed) {

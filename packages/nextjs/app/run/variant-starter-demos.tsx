@@ -221,35 +221,35 @@ export function VariantStarterDemos({
       className={
         compact
           ? ""
-          : "rounded-lg border-2 border-dashed border-sky-300 bg-sky-50/50 p-4"
+          : "rounded-lg border-2 border-dashed border-indigo-300 bg-indigo-50/50 p-4"
       }
     >
       {!compact ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-sky-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-sky-900">
+            <span className="rounded bg-indigo-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-indigo-900">
               Demo
             </span>
-            <p className="text-sm text-sky-900">Variant starters — pre-fill a request for a new brief tab</p>
+            <p className="text-sm text-indigo-900">Variant starters — pre-fill a request for a new brief tab</p>
           </div>
-          <p className="mt-2 text-xs text-sky-800">
+          <p className="mt-2 text-xs text-indigo-800">
             {demoScenarioId
               ? "These pre-fill the chat with a normal (non-research) message. After you send, the assistant can propose a custom section; use Create variant when you see the suggestion."
               : "Pre-fill messages that ask for an extra brief format (timeline, matrix, checklist, etc.). Use intake Demo to narrow starters. Send with the regular Send button—not Research."}
           </p>
         </>
       ) : (
-        <p className="mb-3 text-xs text-sky-900">
+        <p className="mb-3 text-xs text-indigo-900">
           Click a label to pre-fill the chat. Use <strong>Send</strong> (not Research). Clear any research starter tag first if one is active.
         </p>
       )}
       {activeStarter ? (
-        <p className="mt-2 text-xs text-sky-950">
+        <p className="mt-2 text-xs text-indigo-950">
           <span className="font-medium">Variant starter:</span> {activeStarter.groupTitle} · {activeStarter.label}
           {" · "}
           <button
             type="button"
-            className="font-medium underline decoration-sky-500 hover:text-sky-950"
+            className="font-medium underline decoration-indigo-500 hover:text-indigo-950"
             onClick={onClearTag}
           >
             Clear tag
@@ -259,7 +259,7 @@ export function VariantStarterDemos({
       <div className={compact ? "space-y-4" : "mt-4 space-y-4"}>
         {groups.map((group) => (
           <div key={group.title}>
-            <p className="text-sm font-medium text-sky-950">{group.title}</p>
+            <p className="text-sm font-medium text-indigo-950">{group.title}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {group.items.map((item) => (
                 <button
@@ -273,7 +273,7 @@ export function VariantStarterDemos({
                       prompt: item.prompt,
                     })
                   }
-                  className="rounded-md border border-sky-300 bg-white px-3 py-1.5 text-left text-sm font-medium text-sky-900 hover:border-sky-400 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-1 disabled:opacity-50"
+                  className="rounded-md border border-indigo-300 bg-white px-3 py-1.5 text-left text-sm font-medium text-indigo-900 hover:border-indigo-400 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-1 disabled:opacity-50"
                 >
                   {item.label}
                 </button>
