@@ -300,13 +300,13 @@ function RunWithDifferentAIButton({
       <button
         type="button"
         onClick={() => setShowModal(true)}
-        className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+        className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
       >
         Different AI
       </button>
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => !submitting && setShowModal(false)} />
+          <div className="fixed inset-0 bg-zinc-900/50" aria-hidden onClick={() => !submitting && setShowModal(false)} />
           <div className="relative z-10 w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-900">Run with different AI</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -712,14 +712,19 @@ export function ChatContent() {
 
   if (missing) {
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-          <div className="mx-auto max-w-7xl px-6 py-4">
-            <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
+      <main className="min-h-screen bg-zinc-50">
+        <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+          <div className="mx-auto max-w-7xl px-6 py-3 flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
           </div>
-        </header>
+        </nav>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <p className="mt-4 text-slate-600">
+          <p className="mt-4 text-zinc-600">
             {loadError ?? "No run result in this session. Start from the intake form."}
           </p>
           <p className="mt-6">
@@ -734,14 +739,19 @@ export function ChatContent() {
 
   if (result === null) {
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-          <div className="mx-auto max-w-7xl px-6 py-4">
-            <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
+      <main className="min-h-screen bg-zinc-50">
+        <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+          <div className="mx-auto max-w-7xl px-6 py-3 flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
           </div>
-        </header>
+        </nav>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <p className="text-slate-600">Loading…</p>
+          <p className="text-zinc-600">Loading…</p>
         </div>
       </main>
     );
@@ -980,14 +990,42 @@ export function ChatContent() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-        <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
-          <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis{" "}
-            <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
+    <main className="min-h-screen bg-zinc-50">
+      {/* Nav — matches landing/intake */}
+      <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+        <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </div>
+            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
+              className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
+            >
+              Decision Brief
+            </Link>
+            <Link
+              href="/intake"
+              className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
+            >
+              New decision
+            </Link>
+          </div>
+        </div>
+      </nav>
+
+      {/* Toolbar — title + analysis controls */}
+      <header className="border-b border-zinc-200 bg-white shadow-sm">
+        <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+          <h1 className="text-base font-semibold text-zinc-900">
+            <span className={`font-medium ${statusTextColor(result.status)}`}>{currentRunLabel}</span>
           </h1>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             {/* Analyses switcher — same control pattern as Research (label + badges + ▾) */}
             <div className="relative">
               <button
@@ -996,7 +1034,7 @@ export function ChatContent() {
                   setPostureDropdownOpen((o) => !o);
                   setResearchDropdownOpen(false);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
                 aria-label={`Analyses for this decision, ${runsForDropdown.length} total. Current: ${currentRunLabel}`}
@@ -1028,7 +1066,7 @@ export function ChatContent() {
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
+                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
                     role="listbox"
                   >
                     <li className="px-3 py-1.5 text-xs font-semibold leading-snug text-slate-600">
@@ -1038,7 +1076,7 @@ export function ChatContent() {
                       <li key={r.run_id}>
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`block px-3 py-2.5 text-left hover:bg-slate-50 ${
+                          className={`block px-3 py-2.5 text-left hover:bg-zinc-50 ${
                             r.run_id === result.run_id ? "bg-indigo-50" : ""
                           }`}
                           onClick={() => setPostureDropdownOpen(false)}
@@ -1081,7 +1119,7 @@ export function ChatContent() {
                   setResearchDropdownOpen((o) => !o);
                   setPostureDropdownOpen(false);
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                 aria-expanded={researchDropdownOpen}
                 aria-haspopup="listbox"
               >
@@ -1097,7 +1135,7 @@ export function ChatContent() {
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setResearchDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
+                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
                     role="listbox"
                   >
                     {researchCompletions.length > 0 && (
@@ -1146,7 +1184,7 @@ export function ChatContent() {
             <button
               type="button"
               onClick={() => setShowRerunModal(true)}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
             >
               Different posture
             </button>
@@ -1169,8 +1207,8 @@ export function ChatContent() {
               title={!canSynthesize ? "Run this posture with at least one other AI provider to compare analyses" : undefined}
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 disabled:opacity-50 ${
                 canSynthesize
-                  ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  : "border-slate-200 bg-white text-slate-400 cursor-not-allowed"
+                  ? "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                  : "border-zinc-200 bg-white text-zinc-400 cursor-not-allowed"
               }`}
             >
               {synthesisFetching ? (
@@ -1186,18 +1224,6 @@ export function ChatContent() {
             {synthesisError && (
               <span className="text-xs text-red-600">{synthesisError}</span>
             )}
-            <Link
-              href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
-            >
-              Decision Brief
-            </Link>
-            <Link
-              href="/intake"
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
-            >
-              New intake
-            </Link>
           </div>
         </div>
       </header>
@@ -1206,7 +1232,7 @@ export function ChatContent() {
       {/* Modal: Run with different posture */}
       {showRerunModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => !rerunSubmitting && setShowRerunModal(false)} />
+          <div className="fixed inset-0 bg-zinc-900/50" aria-hidden onClick={() => !rerunSubmitting && setShowRerunModal(false)} />
           <div className="relative z-10 w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-900">Run with different posture</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1311,7 +1337,7 @@ export function ChatContent() {
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   activeVariantId === null
                     ? "bg-indigo-600 text-white"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50"
                 }`}
               >
                 Base analysis
