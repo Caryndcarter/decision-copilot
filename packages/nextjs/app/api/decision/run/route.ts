@@ -19,7 +19,8 @@ import { parseDemoScenarioId } from "@/types/decision";
 import { runRiskLens } from "@/lenses/risk";
 import { runReversibilityLens } from "@/lenses/reversibility";
 import { runPeopleLens } from "@/lenses/people";
-import { runBriefSynthesis } from "@/lenses/brief";
+import { runBriefSynthesis, type BriefSynthesisPromptOptions } from "@/lenses/brief";
+import { BRIEF_PROFILE_IS_DELETE } from "@/lib/brief-profile";
 import { runDecisionTitle } from "@/lenses/decision-title";
 import { getRun, getRunsByDecisionId, insertRun, replaceRun, deleteRun } from "@/lib/db/runs";
 
@@ -201,7 +202,7 @@ async function synthesizeBrief(
   lensOutputs: LensOutput[],
   clarifications: Clarification[] = [],
   provider: LLMProviderName = "openai",
-  briefOpts?: { priorCustomSections?: { heading: string; content: string }[] }
+  briefOpts?: BriefSynthesisPromptOptions
 ): Promise<DecisionBrief> {
   return runBriefSynthesis(intake, lensOutputs, clarifications, provider, undefined, briefOpts);
 }
@@ -430,9 +431,10 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
 /** Re-run all lenses and synthesize brief using current `existingRun.clarifications`. Mutates `existingRun`. */
 async function runLensesAndBriefFromClarifications(existingRun: DecisionRunResult): Promise<void> {
   const provider = existingRun.llm_provider ?? "openai";
-  const priorCustomSections = existingRun.decision_brief?.custom_sections?.filter(
-    (s) => s.heading?.trim() && s.content?.trim()
-  );
+  const briefOpts: BriefSynthesisPromptOptions | undefined =
+    BRIEF_PROFILE_IS_DELETE && existingRun.decision_brief
+      ? { priorPublishedBrief: existingRun.decision_brief }
+      : undefined;
   try {
     console.log("[Clarification] Running lenses with provider:", provider);
     const lens_outputs = await runLenses(existingRun.intake, existingRun.clarifications, provider);
@@ -442,7 +444,7 @@ async function runLensesAndBriefFromClarifications(existingRun: DecisionRunResul
       lens_outputs,
       existingRun.clarifications,
       provider,
-      priorCustomSections?.length ? { priorCustomSections } : undefined
+      briefOpts
     );
     console.log("[Clarification] Brief synthesis complete");
     const stableTitle = existingRun.decision_title?.trim();

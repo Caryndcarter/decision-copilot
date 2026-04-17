@@ -16,6 +16,7 @@ import type {
   ResearchCompletion,
   RunVariant,
 } from "@/types/decision";
+import { BRIEF_PROFILE_IS_DELETE } from "@/lib/brief-profile";
 
 const BRIEF_OUTPUT_SCHEMA = {
   type: "object",
@@ -113,23 +114,26 @@ const CUSTOM_SECTION_REPAIR_SCHEMA = {
 
 export interface BriefSynthesisPromptOptions {
   /**
-   * Optional appendices from the last published brief (e.g. before re-running clarification).
-   * The model may omit any that are no longer warranted, revise headings/content, or add new ones (max 3 total).
+   * Last published brief before this regeneration (reapply clarification, etc.).
+   * Only read when `BRIEF_PROFILE_IS_DELETE` — used to let the model drop or rewrite any part.
    */
-  priorCustomSections?: { heading: string; content: string }[];
+  priorPublishedBrief?: DecisionBrief;
 }
 
-/** Prior appendix bodies for a revise pass (bounded for prompt size). */
-function formatPriorAppendicesForRevise(
-  sections: { heading: string; content: string }[],
-  maxPerSection = 4500
-): string {
-  return sections
-    .map((s, i) => {
-      const h = s.heading?.trim() || `Appendix ${i + 1}`;
-      return `### ${h}\n\n${truncateForPrompt(s.content ?? "", maxPerSection)}`;
-    })
-    .join("\n\n---\n\n");
+/** Prior full brief JSON for delete-profile revision (bounded). */
+function formatPriorBriefJsonForPrompt(b: DecisionBrief, maxText = 4500): string {
+  const payload = {
+    title: truncateForPrompt(b.title ?? "", 240),
+    summary: truncateForPrompt(b.summary ?? "", maxText),
+    recommendation: truncateForPrompt(b.recommendation ?? "", 1200),
+    key_considerations: b.key_considerations ?? [],
+    next_steps: b.next_steps ?? [],
+    custom_sections: (b.custom_sections ?? []).map((s) => ({
+      heading: s.heading?.trim() ?? "",
+      content: truncateForPrompt(s.content ?? "", maxText),
+    })),
+  };
+  return "```json\n" + JSON.stringify(payload, null, 2) + "\n```";
 }
 
 /** Shared formatting for brief synthesis and decision title generation. */
@@ -204,10 +208,8 @@ export function buildBriefPrompt(
   const clarBlock = formatClarifications(clarifications);
   const fmt = formatInstruction?.trim();
   const proactiveAppendix = clarifications.length > 0 && !fmt;
-  const priorCustomSections = (promptOpts?.priorCustomSections ?? [])
-    .filter((s) => s.heading?.trim() && s.content?.trim())
-    .slice(0, 3);
-  const hasPriorAppendices = proactiveAppendix && priorCustomSections.length > 0;
+  const priorPublishedBrief = BRIEF_PROFILE_IS_DELETE ? promptOpts?.priorPublishedBrief : undefined;
+  const hasPriorPublished = Boolean(proactiveAppendix && priorPublishedBrief);
 
   const baseInstructions = `You are a decision coach. Given a decision context and analyses from risk and reversibility lenses, produce a brief decision brief.
 
@@ -217,10 +219,9 @@ Output (all fields required; do not leave any array empty):
 - recommendation: One clear sentence on what the decision-maker should do next.
 - key_considerations: 3-7 short items to keep in mind. Each array entry must be a **complete thought** (a phrase or sentence). Never output an entry that is only punctuation (e.g. a single comma) or empty-looking separators between other items — use separate strings for each consideration.
 - next_steps: **MANDATORY — minimum 3 items, maximum 7.** Each string must be a concrete action (verb-led: e.g. "Schedule…", "Document…", "Validate…"). Never return an empty array, never return fewer than 3 steps, and never use placeholders like "TBD" or "See above". If you are unsure, still propose three reasonable actions implied by the lenses.
-- custom_sections: **Unless the separate appendix rules below apply, this MUST be exactly \`[]\` (an empty array).** Do not add filler appendices on the first pass without follow-up answers.`;
+- custom_sections: **Until follow-up answers exist for this decision run, this MUST be exactly \`[]\`.** There are no optional appendix rules active on the first pass (no clarification answers yet)—do not invent appendices. When the refined-pass rules below apply (after at least one clarification round in this request), you may add 0–3 sections as described there.`;
 
-  const proactiveAppendixBlock = proactiveAppendix
-    ? `
+  const optionalAppendixRefinedPass = `
 
 **Optional appendix sections (refined pass — user has answered follow-up questions):**
 You MAY include **0 to 3** objects in \`custom_sections\` — **never more than 3.** Use **\`[]\`** unless each entry would add **clearly new** structure that does not belong in summary, key_considerations, or next_steps alone (examples: decision criteria matrix, scenario comparison, stakeholder map or RACI, implementation checklist, explicit assumptions log).
@@ -228,13 +229,22 @@ Rules for each appendix you add:
 - Non-redundant: do **not** paste or lightly rephrase the recommendation; add a distinct lens on the decision.
 - Substantive markdown in \`content\`: blank lines between blocks; ## and ### for subheadings; bullets or numbered lists; **bold** where helpful; tables when comparing options.
 - Each \`heading\` is a short, specific title (not generic like "Notes" or "Additional information").
-If nothing meets that bar, return \`custom_sections: []\`.${
-        hasPriorAppendices
-          ? `
+If nothing meets that bar, return \`custom_sections: []\`.`;
 
-**Prior appendices (same run — user may have edited answers before this regeneration):** If the user message includes a section "Prior optional appendices from the last brief", those were optional sections from the **previous** version of this brief. Re-evaluate them against the **new** lens analyses and follow-up answers. You may **drop** any appendix entirely (omit it from \`custom_sections\`) if it is redundant, outdated, or no longer justified; merge any still-useful points into summary, key_considerations, or next_steps instead of duplicating. You may **revise** a kept appendix (new heading/content). You may **add** new appendices only if they meet the same bar as above. Your output may contain **fewer** appendices than before, including none.`
-          : ""
-      }`
+  const deletePriorFullBriefRules =
+    BRIEF_PROFILE_IS_DELETE && hasPriorPublished
+      ? `
+
+**Prior brief — full revision (\`delete\` profile only):** The user message includes a **Prior published brief** JSON: that was the last saved brief for this run before this regeneration. After reading the **new** lens analyses and follow-up answers, output a **fresh** brief. You may **remove or replace** any part of the prior version that no longer applies, including:
+- **summary**, **recommendation**, **title** (topic-style, not a recommendation sentence): rewrite or shorten when superseded.
+- **key_considerations**: you may use **fewer** items or **none** (\`[]\`) if every prior point is obsolete or folded into the new summary (use non-empty when material points remain).
+- **next_steps**: drop outdated steps freely, but you MUST still return **at least 3** distinct verb-led steps (required by schema).
+- **custom_sections**: return \`[]\` or up to 3 objects; **omit** prior appendices that no longer earn a separate section; revise or add as needed.
+Do not copy large unchanged passages from the prior JSON unless they are still accurate.`
+      : "";
+
+  const proactiveAppendixBlock = proactiveAppendix
+    ? `${optionalAppendixRefinedPass}${deletePriorFullBriefRules}`
     : "";
 
   const formatInstructionBlock = fmt
@@ -266,10 +276,8 @@ ${intake.unknowns ? `\n**Unknowns:** ${intake.unknowns}` : ""}
 
 ${lensBlock}
 ${clarBlock}${
-    hasPriorAppendices
-      ? `\n\n## Prior optional appendices (from the last brief on this run)\n\n${formatPriorAppendicesForRevise(
-          priorCustomSections
-        )}\n\nRe-evaluate each appendix above: only include entries in your output \`custom_sections\` that still warrant a separate section after the updated answers and lens analyses. You may return \`[]\` if everything important now belongs in the core fields only.`
+    hasPriorPublished && priorPublishedBrief
+      ? `\n\n## Prior published brief (delete profile — revise or drop as needed)\n\n${formatPriorBriefJsonForPrompt(priorPublishedBrief)}`
       : ""
   }
 
@@ -277,8 +285,8 @@ Produce the decision brief (title, summary, recommendation, key_considerations, 
     fmt
       ? " The custom_sections array MUST contain exactly ONE object with non-empty heading and substantive content (not a placeholder)."
       : proactiveAppendix
-        ? hasPriorAppendices
-          ? " The custom_sections array may be [] (drop all prior appendices if warranted), or up to 3 objects (revised, new, or a mix); each included object must have non-empty heading and substantive content; do not keep a prior appendix unchanged if the substance should change given the new inputs."
+        ? hasPriorPublished
+          ? " The custom_sections array may be [] or up to 3 objects (each with non-empty heading and substantive markdown). When a prior published brief was provided, you may drop all prior appendices and rewrite core fields as needed; keep next_steps at least 3 items."
           : " The custom_sections array MUST be either [] OR contain 1–3 objects (never more than 3), each with non-empty heading and substantive content; omit filler."
         : " The custom_sections array MUST be exactly [] (empty)."
   }`;
@@ -687,7 +695,7 @@ export async function runBriefSynthesis(
   const largeBriefPayload =
     Boolean(formatInstruction?.trim()) ||
     (clarifications.length > 0 && !formatInstruction?.trim()) ||
-    Boolean(promptOpts?.priorCustomSections?.length);
+    Boolean(promptOpts?.priorPublishedBrief);
 
   const response = await getClient(provider).run(messages, {
     schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
