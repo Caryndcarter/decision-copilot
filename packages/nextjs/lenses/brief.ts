@@ -36,7 +36,11 @@ const BRIEF_OUTPUT_SCHEMA = {
     },
     key_considerations: {
       type: "array",
-      items: { type: "string" },
+      items: {
+        type: "string",
+        description:
+          "One full phrase or sentence per item — never a lone comma, semicolon, dash, or placeholder punctuation",
+      },
       description: "3-7 bullet-worthy considerations to keep in mind",
     },
     next_steps: {
@@ -185,7 +189,7 @@ Output (all fields required; do not leave any array empty):
 - title: A short **topic** title — what decision or exploration this is (e.g. "Database migration timing and vendor choice"). Do **not** phrase as a recommendation ("Recommendation:", "You should…", "Proceed with…"). Not generic like "Decision brief".
 - summary: 2-4 sentences that synthesize the situation and the key findings for a busy reader.
 - recommendation: One clear sentence on what the decision-maker should do next.
-- key_considerations: 3-7 short items to keep in mind.
+- key_considerations: 3-7 short items to keep in mind. Each array entry must be a **complete thought** (a phrase or sentence). Never output an entry that is only punctuation (e.g. a single comma) or empty-looking separators between other items — use separate strings for each consideration.
 - next_steps: **MANDATORY — minimum 3 items, maximum 7.** Each string must be a concrete action (verb-led: e.g. "Schedule…", "Document…", "Validate…"). Never return an empty array, never return fewer than 3 steps, and never use placeholders like "TBD" or "See above". If you are unsure, still propose three reasonable actions implied by the lenses.
 - custom_sections: **Unless the separate appendix rules below apply, this MUST be exactly \`[]\` (an empty array).** Do not add filler appendices on the first pass without follow-up answers.`;
 
@@ -256,15 +260,27 @@ interface RawBriefOutput {
   custom_sections?: Array<{ heading?: string; content?: string }> | { heading?: string; content?: string };
 }
 
+/** Reject list items that are only commas, bullets, dashes, etc. (seen from some structured outputs). */
+function isSubstantiveBriefListItem(s: string): boolean {
+  const t = s.trim();
+  if (t.length === 0) return false;
+  if (/^[\s,;.:•\-–—_|/\\'"`()\u2022\u2013\u2014]+$/u.test(t)) return false;
+  return true;
+}
+
 function normalizeStringArray(value: unknown): string[] {
   if (Array.isArray(value)) {
-    return value.filter((s): s is string => typeof s === "string" && s.trim().length > 0).map((s) => s.trim());
+    return value
+      .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+      .map((s) => s.trim())
+      .filter(isSubstantiveBriefListItem);
   }
   if (typeof value === "string" && value.trim()) {
     return value
       .split(/\n+/)
       .map((s) => s.replace(/^[\s\-*•]+/, "").trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      .filter(isSubstantiveBriefListItem);
   }
   return [];
 }
