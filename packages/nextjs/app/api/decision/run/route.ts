@@ -653,47 +653,36 @@ async function buildRerunPostureRun(
   const decision_id = sourceRun.decision_id;
 
   const lens_outputs = await runLenses(newIntake, [], provider);
-  const new_questions = extractClarificationQuestions(lens_outputs);
-  const old_questions = sourceRun.clarification_questions ?? [];
-  const seenKey = (q: LensQuestion) => `${q.lens}-${q.question_id}`;
-  const oldKeys = new Set(old_questions.map(seenKey));
-  const additionalNew = new_questions.filter((q) => !oldKeys.has(seenKey(q)));
-  const clarification_questions = [...additionalNew, ...old_questions];
-  const newKeys = additionalNew.map(seenKey);
-  const oldKeysSet = new Set(old_questions.map(seenKey));
-  const clarification_question_sections: { postureLabel: string; keys: string[] }[] = [];
-  if (newKeys.length > 0) {
-    clarification_question_sections.push({
-      postureLabel: `${postureLabel(newIntake.posture)} posture`,
-      keys: newKeys,
-    });
+  /** Questions must come from *this* run's lens output (this provider + posture). Do not merge prior run questions — overlapping question_ids would keep the old model's wording and hide the new one. */
+  let clarification_questions = extractClarificationQuestions(lens_outputs);
+  if (clarification_questions.length === 0) {
+    clarification_questions = getDefaultClarificationQuestions();
   }
-  if (old_questions.length > 0) {
-    if (sourceRun.clarification_question_sections?.length) {
-      for (const sec of sourceRun.clarification_question_sections) {
-        const keysInThisRun = sec.keys.filter((k) => oldKeysSet.has(k));
-        if (keysInThisRun.length > 0) {
-          clarification_question_sections.push({ postureLabel: sec.postureLabel, keys: keysInThisRun });
-        }
-      }
-    } else {
-      clarification_question_sections.push({
-        postureLabel: `${postureLabel(sourceRun.intake.posture)} posture`,
-        keys: old_questions.map(seenKey),
-      });
-    }
-  }
+  const seenKey = (q: Pick<LensQuestion, "lens" | "question_id">) => `${q.lens}-${q.question_id}`;
+  const questionKeySet = new Set(clarification_questions.map(seenKey));
+
+  const clarification_question_sections: { postureLabel: string; keys: string[] }[] =
+    clarification_questions.length > 0
+      ? [
+          {
+            postureLabel: `${postureLabel(newIntake.posture)} posture`,
+            keys: clarification_questions.map(seenKey),
+          },
+        ]
+      : [];
   const clarification_needed = clarification_questions.length > 0;
 
   const lastSourceClarification = sourceRun.clarifications?.[sourceRun.clarifications.length - 1];
+  const migratedAnswers =
+    lastSourceClarification?.answers?.filter((a) => questionKeySet.has(`${a.lens}-${a.question_id}`)) ?? [];
   const clarifications: Clarification[] =
-    lastSourceClarification?.answers?.length && old_questions.length > 0
+    migratedAnswers.length > 0
       ? [
           {
             decision_id,
             run_id: newRunId,
             clarification_round: 0,
-            answers: lastSourceClarification.answers,
+            answers: migratedAnswers,
           },
         ]
       : [];
