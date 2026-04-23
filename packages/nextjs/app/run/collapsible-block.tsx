@@ -22,7 +22,6 @@ export function CollapsibleBlock({
   className = "",
   bodyClassName = "",
   collapsible = true,
-  darkHeader = false,
   children,
 }: {
   id?: string;
@@ -40,8 +39,6 @@ export function CollapsibleBlock({
   bodyClassName?: string;
   /** When false, header is static and body is always visible (no toggle). */
   collapsible?: boolean;
-  /** When true, render the header with a dark zinc-900 background */
-  darkHeader?: boolean;
   children: ReactNode;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
@@ -66,7 +63,7 @@ export function CollapsibleBlock({
       <div className="flex flex-wrap items-center gap-2">
         <span
           className={
-            titleClassName ?? (darkHeader ? "text-xs font-bold uppercase tracking-widest text-zinc-100" : "text-xs font-bold uppercase tracking-widest text-zinc-500")
+            titleClassName ?? "text-xs font-bold uppercase tracking-widest text-zinc-500"
           }
         >
           {title}
@@ -79,11 +76,11 @@ export function CollapsibleBlock({
 
   return (
     <div id={id} className={`rounded-lg border border-zinc-200 shadow-sm ${className}`}>
-      <div className={`flex w-full items-stretch border-b ${darkHeader ? "border-zinc-700/50 bg-zinc-900" : "border-zinc-200 bg-zinc-50"}`}>
+      <div className="flex w-full items-stretch border-b border-zinc-200 bg-zinc-50">
         {collapsible ? (
           <button
             type="button"
-            className={`flex min-w-0 flex-1 cursor-pointer items-start gap-2 px-4 py-3 text-left ${darkHeader ? "hover:bg-zinc-800/60" : "hover:bg-zinc-100/60"}`}
+            className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 px-4 py-3 text-left hover:bg-zinc-100/60"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
             onKeyDown={(e) => {
@@ -102,7 +99,7 @@ export function CollapsibleBlock({
           <div className="flex min-w-0 flex-1 items-start gap-2 px-4 py-3 text-left">{headerInner}</div>
         )}
         {headerEnd ? (
-          <div className={`flex shrink-0 items-start border-l px-3 py-3 ${darkHeader ? "border-zinc-700/60" : "border-zinc-200/60"}`}>{headerEnd}</div>
+          <div className="flex shrink-0 items-start border-l border-zinc-200/60 px-3 py-3">{headerEnd}</div>
         ) : null}
       </div>
       <div
