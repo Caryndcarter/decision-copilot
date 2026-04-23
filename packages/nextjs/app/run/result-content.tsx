@@ -904,8 +904,8 @@ export const ResultContent = forwardRef<ResultContentHandle, ResultContentProps>
 
       {showAnalysisSectionBar ? (
         <div className="mb-6 overflow-hidden rounded-lg border border-zinc-200 bg-white text-xs shadow-sm">
-          <div className="border-b border-zinc-200/80 bg-zinc-50/80 px-3 py-2.5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-600">Analysis sections</h2>
+          <div className="border-b border-zinc-200 bg-zinc-50 px-3 py-2.5">
+            <h2 className="text-sm font-semibold text-zinc-800">Analysis sections</h2>
             <p className="mt-0.5 max-w-2xl text-[0.8125rem] font-normal normal-case leading-snug text-zinc-500">
               Lenses, brief, and research output below can be opened or closed. Use the links to jump and open a
               section, or expand or collapse all at once.

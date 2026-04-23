@@ -63,7 +63,7 @@ export function CollapsibleBlock({
       <div className="flex flex-wrap items-center gap-2">
         <span
           className={
-            titleClassName ?? "text-xs font-bold uppercase tracking-widest text-zinc-500"
+            titleClassName ?? "text-sm font-semibold text-zinc-800"
           }
         >
           {title}

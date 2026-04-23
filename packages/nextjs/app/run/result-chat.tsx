@@ -250,13 +250,13 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
   }
 
   return (
-    <div className={`rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden ${className}`}>
+    <div className={`rounded-lg border border-zinc-200 bg-white shadow-sm overflow-hidden ${className}`}>
       {!hideHeader ? (
-        <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-2.5">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">Chat</h2>
-          <p className="mt-1 text-xs leading-snug text-slate-500">
-            <span className="font-medium text-slate-600">Send</span> — Q&amp;A on this run.{" "}
-            <span className="font-medium text-slate-600">Research</span> — longer investigative reply (suggested
+        <div className="border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
+          <h2 className="text-sm font-semibold text-zinc-800">Chat</h2>
+          <p className="mt-1 text-xs leading-snug text-zinc-500">
+            <span className="font-medium text-zinc-700">Send</span> — Q&amp;A on this run.{" "}
+            <span className="font-medium text-zinc-700">Research</span> — longer investigative reply (suggested
             lookups, structured sections); full text is saved under Research output. Research turns may use your
             provider&apos;s live web search when available.
           </p>
@@ -269,7 +269,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         className="max-h-[420px] min-h-[200px] overflow-y-auto p-4"
       >
         {messages.length === 0 && !loading && (
-          <p className="text-sm text-slate-500">No messages yet.</p>
+          <p className="text-sm text-zinc-400">No messages yet.</p>
         )}
         <div className="space-y-4">
           {messages.map((m, i) => {
@@ -295,11 +295,11 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                   {textContent ? (
                     <div
                       className={`rounded-lg px-3 py-2 text-sm ${
-                        m.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-800"
+                        m.role === "user" ? "bg-indigo-600 text-white" : "bg-zinc-100 text-zinc-800"
                       }`}
                     >
                       {m.role === "assistant" ? (
-                        <div className="min-w-0 text-slate-800">
+                        <div className="min-w-0 text-zinc-800">
                           <ResearchMarkdown source={textContent} />
                         </div>
                       ) : (
@@ -389,7 +389,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                       })()
                     : null}
                   {m.role === "assistant" && m.research_completion_id ? (
-                    <p className="text-xs leading-snug text-slate-600">
+                    <p className="text-xs leading-snug text-zinc-500">
                       {onNavigateToResearch ? (
                         <button
                           type="button"
@@ -406,7 +406,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
                           Open Research output
                         </a>
                       )}
-                      <span className="text-slate-500"> — full answer in Research output.</span>
+                      <span className="text-zinc-500"> — full answer in Research output.</span>
                     </p>
                   ) : null}
                 </div>
@@ -416,9 +416,9 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         </div>
         {loading && (
           <div className="mt-4 flex justify-start">
-            <div className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-500">
+            <div className="rounded-lg bg-zinc-100 px-3 py-2 text-sm text-zinc-500">
               <span
-                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-slate-400 border-t-transparent"
+                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-zinc-400 border-t-transparent"
                 aria-hidden
               />
               <span className="ml-2">Thinking…</span>
@@ -427,7 +427,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="border-t border-slate-200 p-4">
+      <form onSubmit={handleSubmit} className="border-t border-zinc-200 p-4">
         {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
         <div className="flex flex-col gap-3">
           <textarea
@@ -437,7 +437,7 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
             placeholder="Message…"
             disabled={loading}
             rows={4}
-            className="min-h-[6.5rem] w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60"
+            className="min-h-[6.5rem] w-full resize-y rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-800 placeholder-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60"
             aria-label="Message for chat"
           />
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
