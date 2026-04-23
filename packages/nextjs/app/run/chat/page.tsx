@@ -1561,6 +1561,7 @@ export function ChatContent() {
               <div className="p-4 space-y-6">
                 {(hasPendingQuestions || hasAnsweredSnapshot) && (
                   <CollapsibleBlock
+                    key={`clarification-${result.status}`}
                     id="sidebar-clarification"
                     title="Follow-up questions"
                     subtitle={
