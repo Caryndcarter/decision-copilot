@@ -1768,66 +1768,20 @@ export function ChatContent() {
                 )}
 
                 <CollapsibleBlock
-                  id="sidebar-research-starters"
-                  title="Research starters"
-                  subtitle="Pre-fill the chat below; tagged replies also appear in Research output on the left."
-                  defaultOpen
-                  className="border-violet-200 bg-white"
-                  bodyClassName="px-3 py-4"
-                >
-                  <ResearchStarterDemos
-                    compact
-                    demoScenarioId={result.demo_scenario_id}
-                    activeStarter={researchStarterTag}
-                    onPick={(pick) => {
-                      setVariantStarterTag(null);
-                      setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
-                      chatRef.current?.prefillInput(pick.prompt);
-                    }}
-                    onClearTag={() => setResearchStarterTag(null)}
-                    disabled={chatLoading}
-                  />
-                </CollapsibleBlock>
-
-                {canCreateVariants ? (
-                  <CollapsibleBlock
-                    id="sidebar-variant-starters"
-                    title="Variant starters"
-                    subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
-                    defaultOpen
-                    className="border-indigo-200 bg-white"
-                    bodyClassName="px-3 py-4"
-                  >
-                    <VariantStarterDemos
-                      compact
-                      demoScenarioId={result.demo_scenario_id}
-                      activeStarter={variantStarterTag}
-                      onPick={(pick) => {
-                        setResearchStarterTag(null);
-                        setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
-                        chatRef.current?.prefillInput(pick.prompt);
-                      }}
-                      onClearTag={() => setVariantStarterTag(null)}
-                      disabled={chatLoading}
-                    />
-                  </CollapsibleBlock>
-                ) : null}
-
-                <CollapsibleBlock
                   id="sidebar-chat"
                   title="Chat"
                   subtitle={
                     <>
-                      <span className="font-medium text-slate-600">Send</span>
+                      <span className="font-medium text-zinc-600">Send</span>
                       {" — Q&A on this run. "}
-                      <span className="font-medium text-slate-600">Research</span>
+                      <span className="font-medium text-zinc-600">Research</span>
                       {
                         " — longer investigative reply (suggested lookups, structured sections); full text is saved under Research output. Research turns may use your provider's live web search when available."
                       }
                     </>
                   }
                   defaultOpen
-                  className="border-slate-200 bg-white"
+                  className="border-zinc-200 bg-white"
                   bodyClassName="p-0"
                 >
                   <ResultChat
@@ -1864,6 +1818,52 @@ export function ChatContent() {
                     onNavigateToResearch={navigateToResearchCompletion}
                   />
                 </CollapsibleBlock>
+
+                <CollapsibleBlock
+                  id="sidebar-research-starters"
+                  title="Research starters"
+                  subtitle="Pre-fill the chat above; tagged replies also appear in Research output on the left."
+                  defaultOpen={false}
+                  className="border-violet-200 bg-white"
+                  bodyClassName="px-3 py-4"
+                >
+                  <ResearchStarterDemos
+                    compact
+                    demoScenarioId={result.demo_scenario_id}
+                    activeStarter={researchStarterTag}
+                    onPick={(pick) => {
+                      setVariantStarterTag(null);
+                      setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                      chatRef.current?.prefillInput(pick.prompt);
+                    }}
+                    onClearTag={() => setResearchStarterTag(null)}
+                    disabled={chatLoading}
+                  />
+                </CollapsibleBlock>
+
+                {canCreateVariants ? (
+                  <CollapsibleBlock
+                    id="sidebar-variant-starters"
+                    title="Variant starters"
+                    subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
+                    defaultOpen={false}
+                    className="border-indigo-200 bg-white"
+                    bodyClassName="px-3 py-4"
+                  >
+                    <VariantStarterDemos
+                      compact
+                      demoScenarioId={result.demo_scenario_id}
+                      activeStarter={variantStarterTag}
+                      onPick={(pick) => {
+                        setResearchStarterTag(null);
+                        setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                        chatRef.current?.prefillInput(pick.prompt);
+                      }}
+                      onClearTag={() => setVariantStarterTag(null)}
+                      disabled={chatLoading}
+                    />
+                  </CollapsibleBlock>
+                ) : null}
               </div>
             </div>
           </aside>
