@@ -1066,7 +1066,7 @@ export function ChatContent() {
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
+                    className="absolute left-0 top-full z-40 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
                     role="listbox"
                   >
                     <li className="px-3 py-1.5 text-xs font-semibold leading-snug text-slate-600">
@@ -1135,7 +1135,7 @@ export function ChatContent() {
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setResearchDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
+                    className="absolute left-0 top-full z-40 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
                     role="listbox"
                   >
                     {researchCompletions.length > 0 && (

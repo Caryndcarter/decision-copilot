@@ -316,7 +316,7 @@ function RunResultContent() {
               {postureDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
-                  <ul className="absolute left-0 top-full z-20 mt-1 min-w-[200px] rounded-md border border-zinc-200 bg-white py-1 shadow-lg" role="listbox">
+                  <ul className="absolute left-0 top-full z-40 mt-1 min-w-[200px] rounded-md border border-zinc-200 bg-white py-1 shadow-lg" role="listbox">
                     {runsForDropdown.map((r) => (
                       <li key={r.run_id}>
                         <Link
