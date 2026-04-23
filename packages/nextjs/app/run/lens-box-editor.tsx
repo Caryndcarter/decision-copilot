@@ -185,7 +185,7 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
           <button
             type="button"
             onClick={handleSave}
-            className="rounded bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+            className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
           >
             Save
           </button>

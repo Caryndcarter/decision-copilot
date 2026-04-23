@@ -59,7 +59,7 @@ export const ClarificationAnswerEditor = forwardRef<
         class:
           variant === "inline"
             ? "min-h-[1.5rem] w-full rounded border-0 bg-transparent px-0 py-1 text-slate-800 focus:outline-none focus:ring-0"
-            : "min-h-[2.5rem] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500",
+            : "min-h-[2.5rem] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500",
         tabindex: "0",
       },
     }),

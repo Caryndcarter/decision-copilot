@@ -67,11 +67,11 @@ export const ResearchOutputPanel = forwardRef<ResearchOutputPanelHandle, Researc
         ) : (
           <>
             <div className="flex items-center justify-end gap-2 text-xs">
-              <button type="button" onClick={expandAll} className="text-slate-500 hover:text-sky-600">
+              <button type="button" onClick={expandAll} className="text-slate-500 hover:text-indigo-600">
                 Expand all
               </button>
               <span className="text-slate-300">·</span>
-              <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-sky-600">
+              <button type="button" onClick={collapseAll} className="text-slate-500 hover:text-indigo-600">
                 Collapse all
               </button>
             </div>

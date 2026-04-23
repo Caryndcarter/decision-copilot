@@ -79,7 +79,7 @@ export function ConfirmModal({
             className={`rounded-md px-4 py-2 text-sm font-medium text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               danger
                 ? "bg-red-600 hover:bg-red-700 focus:ring-red-500"
-                : "bg-sky-600 hover:bg-sky-700 focus:ring-sky-500"
+                : "bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500"
             }`}
           >
             {confirmLabel}
@@ -133,7 +133,7 @@ export function AlertModal({ open, title, body, onClose }: AlertModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2"
+            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
           >
             OK
           </button>

@@ -133,7 +133,7 @@ function AnsweredQuestionsSidebar({
     onSave?.(next);
   };
 
-  const wrapperClass = embedded ? "pt-0" : "rounded-lg border border-slate-200 bg-white p-4 shadow-sm border-sky-200 bg-sky-50/50";
+  const wrapperClass = embedded ? "pt-0" : "rounded-lg border border-slate-200 bg-white p-4 shadow-sm border-indigo-200 bg-indigo-50/50";
   const questionsByKey = new Map(questions.map((q) => [questionKey(q), q]));
 
   const renderOne = (q: LensQuestion) => (
@@ -149,7 +149,7 @@ function AnsweredQuestionsSidebar({
                   const next = { ...draftAnswers, [questionKey(q)]: e.target.value };
                   persist(next);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="">Select…</option>
                 {q.options.map((opt) => (
@@ -175,7 +175,7 @@ function AnsweredQuestionsSidebar({
                   const val = v === "yes" ? true : v === "no" ? false : v === "unknown" ? "unknown" : "";
                   persist({ ...draftAnswers, [questionKey(q)]: val });
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="">Select…</option>
                 <option value="yes">Yes</option>
@@ -195,7 +195,7 @@ function AnsweredQuestionsSidebar({
                   const v = e.target.value;
                   persist({ ...draftAnswers, [questionKey(q)]: v === "" ? 0 : Number(v) });
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             ) : q.answer_type === "percentage" ? (
               <div className="flex items-center gap-2">
@@ -215,7 +215,7 @@ function AnsweredQuestionsSidebar({
                     persist({ ...draftAnswers, [questionKey(q)]: v === "" ? 0 : Number(v) });
                   }}
                   placeholder="0–100"
-                  className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
                 <span className="text-slate-500">%</span>
               </div>
@@ -323,13 +323,13 @@ function RunWithDifferentAIButton({
       <button
         type="button"
         onClick={() => setShowModal(true)}
-        className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+        className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
       >
         Different AI
       </button>
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => !submitting && setShowModal(false)} />
+          <div className="fixed inset-0 bg-zinc-900/50" aria-hidden onClick={() => !submitting && setShowModal(false)} />
           <div className="relative z-10 w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-900">Run with different AI</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -343,7 +343,7 @@ function RunWithDifferentAIButton({
                 id="rerun-provider"
                 value={selectedProvider}
                 onChange={(e) => setSelectedProvider(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 {availableProviders.map((p) => (
                   <option key={p} value={p}>{runProviderLabel(p)}</option>
@@ -363,7 +363,7 @@ function RunWithDifferentAIButton({
                 type="button"
                 onClick={handleRerun}
                 disabled={submitting}
-                className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {submitting ? (
                   <span className="flex items-center gap-2">
@@ -385,7 +385,7 @@ function RunWithDifferentAIButton({
 
 const SYNTHESIS_COLORS = {
   emerald: { section: "border-emerald-200 bg-emerald-50/60", badge: "bg-emerald-100 text-emerald-800", title: "text-emerald-900", sub: "text-emerald-700" },
-  sky: { section: "border-sky-200 bg-sky-50/60", badge: "bg-sky-100 text-sky-800", title: "text-sky-900", sub: "text-sky-700" },
+  sky: { section: "border-indigo-200 bg-indigo-50/60", badge: "bg-indigo-100 text-indigo-800", title: "text-indigo-900", sub: "text-indigo-700" },
   amber: { section: "border-amber-200 bg-amber-50/60", badge: "bg-amber-100 text-amber-800", title: "text-amber-900", sub: "text-amber-700" },
 };
 
@@ -765,18 +765,23 @@ export function ChatContent() {
 
   if (missing) {
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
-          <div className="mx-auto max-w-7xl px-6 py-4">
-            <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
+      <main className="min-h-screen bg-zinc-50">
+        <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+          <div className="mx-auto max-w-7xl px-6 py-3 flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
           </div>
-        </header>
+        </nav>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <p className="mt-4 text-slate-600">
+          <p className="mt-4 text-zinc-600">
             {loadError ?? "No run result in this session. Start from the intake form."}
           </p>
           <p className="mt-6">
-            <Link href="/intake" className="text-sky-600 underline hover:text-sky-700">
+            <Link href="/intake" className="text-indigo-600 underline hover:text-indigo-700">
               Go to intake →
             </Link>
           </p>
@@ -787,14 +792,19 @@ export function ChatContent() {
 
   if (result === null) {
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
-          <div className="mx-auto max-w-7xl px-6 py-4">
-            <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
+      <main className="min-h-screen bg-zinc-50">
+        <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+          <div className="mx-auto max-w-7xl px-6 py-3 flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
           </div>
-        </header>
+        </nav>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <p className="text-slate-600">Loading…</p>
+          <p className="text-zinc-600">Loading…</p>
         </div>
       </main>
     );
@@ -1075,14 +1085,42 @@ export function ChatContent() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
-        <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
-          <h1 className="text-xl font-semibold text-slate-900">
-            Decision analysis{" "}
-            <span className={`font-medium ${statusTextColor(result.status)}`}>— {currentRunLabel}</span>
+    <main className="min-h-screen bg-zinc-50">
+      {/* Nav — matches landing/intake */}
+      <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+        <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </div>
+            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
+              className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
+            >
+              Decision Brief
+            </Link>
+            <Link
+              href="/intake"
+              className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
+            >
+              New decision
+            </Link>
+          </div>
+        </div>
+      </nav>
+
+      {/* Toolbar — title + analysis controls */}
+      <header className="border-b border-zinc-200 bg-white shadow-sm">
+        <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+          <h1 className="text-base font-semibold text-zinc-900">
+            <span className={`font-medium ${statusTextColor(result.status)}`}>{currentRunLabel}</span>
           </h1>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             {/* Analyses switcher — same control pattern as Research (label + badges + ▾) */}
             <div className="relative">
               <button
@@ -1091,13 +1129,13 @@ export function ChatContent() {
                   setPostureDropdownOpen((o) => !o);
                   setResearchDropdownOpen(false);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                 aria-expanded={postureDropdownOpen}
                 aria-haspopup="listbox"
                 aria-label={`Analyses for this decision, ${runsForDropdown.length} total. Current: ${currentRunLabel}`}
               >
                 <span>Analyses</span>
-                <span className="rounded-full bg-sky-100 px-1.5 py-0 text-xs font-semibold tabular-nums text-sky-800">
+                <span className="rounded-full bg-indigo-100 px-1.5 py-0 text-xs font-semibold tabular-nums text-indigo-800">
                   {runsForDropdown.length}
                 </span>
                 <span className="hidden sm:inline rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
@@ -1123,7 +1161,7 @@ export function ChatContent() {
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setPostureDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
+                    className="absolute left-0 top-full z-40 mt-1 max-h-72 min-w-[min(100vw-2rem,280px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[300px]"
                     role="listbox"
                   >
                     <li className="px-3 py-1.5 text-xs font-semibold leading-snug text-slate-600">
@@ -1133,13 +1171,13 @@ export function ChatContent() {
                       <li key={r.run_id} className="flex items-stretch border-b border-slate-100 last:border-0">
                         <Link
                           href={`/run/chat?run_id=${r.run_id}`}
-                          className={`min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-slate-50 ${
-                            r.run_id === result.run_id ? "bg-sky-50" : ""
+                          className={`min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-zinc-50 ${
+                            r.run_id === result.run_id ? "bg-indigo-50" : ""
                           }`}
                           onClick={() => setPostureDropdownOpen(false)}
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">
                               {runPostureLabel(r.intake.posture)}
                             </span>
                             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
@@ -1188,7 +1226,7 @@ export function ChatContent() {
                   setResearchDropdownOpen((o) => !o);
                   setPostureDropdownOpen(false);
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                 aria-expanded={researchDropdownOpen}
                 aria-haspopup="listbox"
               >
@@ -1204,7 +1242,7 @@ export function ChatContent() {
                 <>
                   <div className="fixed inset-0 z-10" aria-hidden onClick={() => setResearchDropdownOpen(false)} />
                   <ul
-                    className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
+                    className="absolute left-0 top-full z-40 mt-1 max-h-72 min-w-[min(100vw-2rem,320px)] overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg sm:min-w-[320px]"
                     role="listbox"
                   >
                     {researchCompletions.length > 0 && (
@@ -1253,7 +1291,7 @@ export function ChatContent() {
             <button
               type="button"
               onClick={() => setShowRerunModal(true)}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+              className="inline-flex items-center rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
             >
               Different posture
             </button>
@@ -1274,10 +1312,10 @@ export function ChatContent() {
               }}
               disabled={synthesisFetching}
               title={!canSynthesize ? "Run this posture with at least one other AI provider to compare analyses" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1 disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 disabled:opacity-50 ${
                 canSynthesize
-                  ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  : "border-slate-200 bg-white text-slate-400 cursor-not-allowed"
+                  ? "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                  : "border-zinc-200 bg-white text-zinc-400 cursor-not-allowed"
               }`}
             >
               {synthesisFetching ? (
@@ -1293,18 +1331,6 @@ export function ChatContent() {
             {synthesisError && (
               <span className="text-xs text-red-600">{synthesisError}</span>
             )}
-            <Link
-              href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
-            >
-              Decision Brief
-            </Link>
-            <Link
-              href="/intake"
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
-            >
-              New intake
-            </Link>
           </div>
         </div>
       </header>
@@ -1313,7 +1339,7 @@ export function ChatContent() {
       {/* Modal: Run with different posture */}
       {showRerunModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/50" aria-hidden onClick={() => !rerunSubmitting && setShowRerunModal(false)} />
+          <div className="fixed inset-0 bg-zinc-900/50" aria-hidden onClick={() => !rerunSubmitting && setShowRerunModal(false)} />
           <div className="relative z-10 w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-900">Run with different posture</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1331,7 +1357,7 @@ export function ChatContent() {
                   id="rerun-posture"
                   value={availablePostures.includes(rerunPosture) ? rerunPosture : availablePostures[0]}
                   onChange={(e) => setRerunPosture(e.target.value as Posture)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   {availablePostures.map((p) => (
                     <option key={p} value={p}>
@@ -1352,7 +1378,7 @@ export function ChatContent() {
                     value={rerunLeaningDirection}
                     onChange={(e) => setRerunLeaningDirection(e.target.value)}
                     placeholder="e.g. Option A"
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
                 </div>
               )}
@@ -1362,7 +1388,7 @@ export function ChatContent() {
                     type="checkbox"
                     checked={rerunAllProviders}
                     onChange={(e) => setRerunAllProviders(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   <span>
                     <span className="font-medium">All providers (simultaneous)</span>
@@ -1387,7 +1413,7 @@ export function ChatContent() {
                 type="button"
                 onClick={handleRerunPosture}
                 disabled={rerunSubmitting || availablePostures.length === 0 || (rerunPosture === "pressure_test" && !rerunLeaningDirection.trim())}
-                className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {rerunSubmitting ? (
                   <span className="flex items-center gap-2">
@@ -1417,8 +1443,8 @@ export function ChatContent() {
                 }}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   activeVariantId === null
-                    ? "bg-sky-600 text-white"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "bg-indigo-600 text-white"
+                    : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50"
                 }`}
               >
                 Base analysis
@@ -1428,7 +1454,7 @@ export function ChatContent() {
                   key={v.variant_id}
                   className={`inline-flex items-stretch overflow-hidden rounded-md border shadow-sm ${
                     activeVariantId === v.variant_id
-                      ? "border-sky-600 ring-1 ring-sky-600"
+                      ? "border-indigo-600 ring-1 ring-indigo-600"
                       : "border-slate-300"
                   }`}
                 >
@@ -1443,7 +1469,7 @@ export function ChatContent() {
                     }}
                     className={`px-3 py-1.5 text-sm font-medium ${
                       activeVariantId === v.variant_id
-                        ? "bg-sky-600 text-white"
+                        ? "bg-indigo-600 text-white"
                         : "bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
@@ -1642,6 +1668,7 @@ export function ChatContent() {
               <div className="p-4 space-y-6">
                 {(hasPendingQuestions || hasAnsweredSnapshot) && (
                   <CollapsibleBlock
+                    key={`clarification-${result.status}`}
                     id="sidebar-clarification"
                     title="Follow-up questions"
                     subtitle={
@@ -1650,7 +1677,7 @@ export function ChatContent() {
                         : "Grouped by posture. Edit anytime; use Regenerate when you want lenses and the brief updated."
                     }
                     defaultOpen={hasPendingQuestions}
-                    className="border-sky-200 bg-white"
+                    className="border-indigo-200 bg-white"
                     bodyClassName="px-3 py-4"
                   >
                     {hasPendingQuestions ? (
@@ -1682,20 +1709,20 @@ export function ChatContent() {
                               <p className="mb-2 text-sm text-red-600">{reapplyClarificationError}</p>
                             ) : null}
                             {reapplyClarificationSubmitting ? (
-                              <div className="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+                              <div className="mb-3 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
                                 <p className="font-medium">
                                   {CLARIFICATION_REGENERATION_STEPS[
                                     reapplyClarificationStep % CLARIFICATION_REGENERATION_STEPS.length
                                   ]}
                                 </p>
-                                <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
+                                <p className="mt-1 text-indigo-600">This usually takes 5–15 seconds.</p>
                               </div>
                             ) : null}
                             <button
                               type="button"
                               disabled={reapplyClarificationSubmitting}
                               onClick={() => void handleReapplyClarificationFromEdits()}
-                              className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+                              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60"
                             >
                               {reapplyClarificationSubmitting ? (
                                 <>
@@ -1737,12 +1764,12 @@ export function ChatContent() {
                     title="Suggest a variant"
                     subtitle="Ask the AI for an extra brief section—timeline, cost breakdown, comparison matrix, and similar. Use the switcher above to view variants once created."
                     defaultOpen
-                    className="border-sky-200 bg-white"
+                    className="border-indigo-200 bg-white"
                     bodyClassName="space-y-3 px-3 py-4"
                   >
                     {requestingSuggestion ? (
-                      <div className="flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50/80 px-3 py-2.5 text-sm text-sky-800">
-                        <span className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                      <div className="flex items-center gap-2 rounded-md border border-indigo-200 bg-indigo-50/80 px-3 py-2.5 text-sm text-indigo-800">
+                        <span className="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden />
                         <span>Thinking…</span>
                       </div>
                     ) : (
@@ -1750,7 +1777,7 @@ export function ChatContent() {
                         <button
                           type="button"
                           onClick={() => void requestSuggestion()}
-                          className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                          className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                         >
                           Suggest a variant
                         </button>
@@ -1774,7 +1801,7 @@ export function ChatContent() {
                               type="button"
                               onClick={() => void requestVariantReflection(declinedVariantSuggestions)}
                               disabled={requestingSuggestion}
-                              className="rounded-md border border-sky-300 bg-white px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50"
+                              className="rounded-md border border-indigo-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-800 hover:bg-indigo-50 disabled:opacity-50"
                             >
                               Try again
                             </button>
@@ -1785,8 +1812,8 @@ export function ChatContent() {
                             <p className="mt-1 text-sm text-slate-800">{requestedSuggestion}</p>
                             <div className="mt-2 flex flex-wrap items-center gap-2">
                               {creatingVariant ? (
-                                <div className="inline-flex items-center gap-2 rounded-md border border-sky-300 bg-sky-100/80 px-3 py-2 text-sm text-sky-800">
-                                  <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" aria-hidden />
+                                <div className="inline-flex items-center gap-2 rounded-md border border-indigo-300 bg-indigo-100/80 px-3 py-2 text-sm text-indigo-800">
+                                  <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden />
                                   <span>Creating variant… (can take up to a minute)</span>
                                 </div>
                               ) : createdVariantFromBlock ? (
@@ -1809,7 +1836,7 @@ export function ChatContent() {
                                       setCreatedVariantFromBlock(false);
                                       void requestSuggestion();
                                     }}
-                                    className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+                                    className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
                                   >
                                     Suggest another variant
                                   </button>
@@ -1819,7 +1846,7 @@ export function ChatContent() {
                                   <button
                                     type="button"
                                     onClick={() => handleCreateVariant(requestedSuggestion, true)}
-                                    className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-1"
+                                    className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
                                   >
                                     Create this variant
                                   </button>
@@ -1827,7 +1854,7 @@ export function ChatContent() {
                                     type="button"
                                     onClick={() => void tryAnotherVariantSuggestion()}
                                     disabled={requestingSuggestion}
-                                    className="rounded-md border border-sky-400 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+                                    className="rounded-md border border-indigo-400 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-900 hover:bg-indigo-100 disabled:opacity-50"
                                   >
                                     Try another idea
                                   </button>
@@ -1849,66 +1876,20 @@ export function ChatContent() {
                 )}
 
                 <CollapsibleBlock
-                  id="sidebar-research-starters"
-                  title="Research starters"
-                  subtitle="Pre-fill the chat below; tagged replies also appear in Research output on the left."
-                  defaultOpen
-                  className="border-violet-200 bg-white"
-                  bodyClassName="px-3 py-4"
-                >
-                  <ResearchStarterDemos
-                    compact
-                    demoScenarioId={result.demo_scenario_id}
-                    activeStarter={researchStarterTag}
-                    onPick={(pick) => {
-                      setVariantStarterTag(null);
-                      setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
-                      chatRef.current?.prefillInput(pick.prompt);
-                    }}
-                    onClearTag={() => setResearchStarterTag(null)}
-                    disabled={chatLoading}
-                  />
-                </CollapsibleBlock>
-
-                {canCreateVariants ? (
-                  <CollapsibleBlock
-                    id="sidebar-variant-starters"
-                    title="Variant starters"
-                    subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
-                    defaultOpen
-                    className="border-sky-200 bg-white"
-                    bodyClassName="px-3 py-4"
-                  >
-                    <VariantStarterDemos
-                      compact
-                      demoScenarioId={result.demo_scenario_id}
-                      activeStarter={variantStarterTag}
-                      onPick={(pick) => {
-                        setResearchStarterTag(null);
-                        setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
-                        chatRef.current?.prefillInput(pick.prompt);
-                      }}
-                      onClearTag={() => setVariantStarterTag(null)}
-                      disabled={chatLoading}
-                    />
-                  </CollapsibleBlock>
-                ) : null}
-
-                <CollapsibleBlock
                   id="sidebar-chat"
                   title="Chat"
                   subtitle={
                     <>
-                      <span className="font-medium text-slate-600">Send</span>
+                      <span className="font-medium text-zinc-600">Send</span>
                       {" — Q&A on this run. "}
-                      <span className="font-medium text-slate-600">Research</span>
+                      <span className="font-medium text-zinc-600">Research</span>
                       {
                         " — longer investigative reply (suggested lookups, structured sections); full text is saved under Research output. Research turns may use your provider's live web search when available."
                       }
                     </>
                   }
                   defaultOpen
-                  className="border-slate-200 bg-white"
+                  className="border-zinc-200 bg-white"
                   bodyClassName="p-0"
                 >
                   <ResultChat
@@ -1945,6 +1926,52 @@ export function ChatContent() {
                     onNavigateToResearch={navigateToResearchCompletion}
                   />
                 </CollapsibleBlock>
+
+                <CollapsibleBlock
+                  id="sidebar-research-starters"
+                  title="Research starters"
+                  subtitle="Pre-fill the chat above; tagged replies also appear in Research output on the left."
+                  defaultOpen={false}
+                  className="border-violet-200 bg-white"
+                  bodyClassName="px-3 py-4"
+                >
+                  <ResearchStarterDemos
+                    compact
+                    demoScenarioId={result.demo_scenario_id}
+                    activeStarter={researchStarterTag}
+                    onPick={(pick) => {
+                      setVariantStarterTag(null);
+                      setResearchStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                      chatRef.current?.prefillInput(pick.prompt);
+                    }}
+                    onClearTag={() => setResearchStarterTag(null)}
+                    disabled={chatLoading}
+                  />
+                </CollapsibleBlock>
+
+                {canCreateVariants ? (
+                  <CollapsibleBlock
+                    id="sidebar-variant-starters"
+                    title="Variant starters"
+                    subtitle="Pre-fill a normal chat message to ask for an extra brief format (new tab). Use Send, not Research."
+                    defaultOpen={false}
+                    className="border-indigo-200 bg-white"
+                    bodyClassName="px-3 py-4"
+                  >
+                    <VariantStarterDemos
+                      compact
+                      demoScenarioId={result.demo_scenario_id}
+                      activeStarter={variantStarterTag}
+                      onPick={(pick) => {
+                        setResearchStarterTag(null);
+                        setVariantStarterTag({ label: pick.label, groupTitle: pick.groupTitle });
+                        chatRef.current?.prefillInput(pick.prompt);
+                      }}
+                      onClearTag={() => setVariantStarterTag(null)}
+                      disabled={chatLoading}
+                    />
+                  </CollapsibleBlock>
+                ) : null}
               </div>
             </div>
           </aside>
@@ -1997,7 +2024,7 @@ export default function RunChatPage() {
     <Suspense
       fallback={
         <main className="min-h-screen bg-slate-50">
-          <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">
+          <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
             <div className="mx-auto max-w-7xl px-6 py-4">
               <h1 className="text-xl font-semibold text-slate-900">Decision analysis</h1>
             </div>

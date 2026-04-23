@@ -229,7 +229,7 @@ export function ClarificationForm({
   const isSidebar = variant === "sidebar";
   const isEmbedded = embedded && isSidebar;
   const Wrapper = isEmbedded ? "div" : Card;
-  const wrapperClassName = isEmbedded ? "pt-0" : isSidebar ? "border-sky-200 bg-sky-50/50" : "mt-6 border-sky-200 bg-sky-50/50";
+  const wrapperClassName = isEmbedded ? "pt-0" : isSidebar ? "border-indigo-200 bg-indigo-50/50" : "mt-6 border-indigo-200 bg-indigo-50/50";
 
   const sections = result.clarification_question_sections ?? [];
   const questionsByKey = new Map(questions.map((q) => [questionKey(q), q]));
@@ -248,7 +248,7 @@ export function ClarificationForm({
                   onChange={(e) =>
                     setClarificationAnswers((prev) => ({ ...prev, [questionKey(q)]: e.target.value }))
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="">Select…</option>
                   {q.options.map((opt) => (
@@ -278,7 +278,7 @@ export function ClarificationForm({
                         v === "yes" ? true : v === "no" ? false : v === "unknown" ? "unknown" : "",
                     }));
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="">Select…</option>
                   <option value="yes">Yes</option>
@@ -302,7 +302,7 @@ export function ClarificationForm({
                       [questionKey(q)]: v === "" ? 0 : Number(v),
                     }));
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               ) : q.answer_type === "percentage" ? (
                 <div className="flex items-center gap-2">
@@ -326,7 +326,7 @@ export function ClarificationForm({
                       }));
                     }}
                     placeholder="0–100"
-                    className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
                   <span className="text-slate-500">%</span>
                 </div>
@@ -340,7 +340,7 @@ export function ClarificationForm({
                     setClarificationAnswers((prev) => ({ ...prev, [questionKey(q)]: e.target.value }))
                   }
                   placeholder="Your answer"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               )}
             </div>
@@ -379,15 +379,15 @@ export function ClarificationForm({
             ))}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {submitting && (
-          <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
             <p className="font-medium">{CLARIFICATION_REGENERATION_STEPS[submittingStep]}</p>
-            <p className="mt-1 text-sky-600">This usually takes 5–15 seconds.</p>
+            <p className="mt-1 text-indigo-600">This usually takes 5–15 seconds.</p>
           </div>
         )}
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60"
         >
           {submitting ? (
             <>
