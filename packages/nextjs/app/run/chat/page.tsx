@@ -21,6 +21,7 @@ import {
   resolveSynthesisProviderRunId,
 } from "@/lib/run-display-name";
 import { scrollToAnalysisVersion } from "@/lib/run-analysis-scroll";
+import { runHasAnalysisForUnifiedBrief } from "@/lib/unified-brief-eligibility";
 import { synthesisSourceRefHref, synthesisSourceRefLabel } from "@/lib/synthesis-source-links";
 import {
   SYNTHESIS_HIGHLIGHT_QUERY_KEY,
@@ -1100,13 +1101,22 @@ export function ChatContent() {
               <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
             >
               Decision Brief
             </Link>
+            {!activeVariantId && runHasAnalysisForUnifiedBrief(result) ? (
+              <Link
+                href={`/run/best-of-worlds?run_id=${encodeURIComponent(result.run_id)}`}
+                title="One brief merging every provider run, research, and variants (Anthropic)"
+                className="inline-flex items-center rounded-lg border border-sky-600/80 bg-sky-950/40 px-3 py-1.5 text-sm font-medium text-sky-100 hover:bg-sky-900/60 hover:text-white transition-colors"
+              >
+                Unified brief
+              </Link>
+            ) : null}
             <Link
               href="/intake"
               className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
