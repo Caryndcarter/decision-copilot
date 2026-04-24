@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LogoLockup } from "@/app/components/logo-icon";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 

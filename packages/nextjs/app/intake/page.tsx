@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { LogoLockup } from "@/app/components/logo-icon";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { DemoScenarioId } from "@/types/decision";

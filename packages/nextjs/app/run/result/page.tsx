@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense, useRef } from "react";
+import { LogoLockup } from "@/app/components/logo-icon";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SessionNav } from "@/app/components/session-nav";
