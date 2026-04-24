@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { DemoScenarioId } from "@/types/decision";
+import { SessionNav } from "@/app/components/session-nav";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 
@@ -223,7 +224,7 @@ export default function IntakePage() {
         }),
       });
       const text = await res.text();
-      let data: { error?: string; run_id?: string; runs?: { run_id: string }[]; primary_run_id?: string };
+      let data: { error?: string; run_id?: string; decision_id?: string; runs?: { run_id: string; decision_id?: string }[]; primary_run_id?: string };
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
@@ -241,7 +242,8 @@ export default function IntakePage() {
         if (typeof window !== "undefined") {
           sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(data.runs[0]));
         }
-        router.push(`/run/chat?run_id=${data.primary_run_id}`);
+        const decisionId = data.runs[0]?.decision_id;
+        router.push(decisionId ? `/runs?new=${decisionId}` : "/runs");
         return;
       }
 
@@ -253,7 +255,8 @@ export default function IntakePage() {
       if (typeof window !== "undefined") {
         sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(data));
       }
-      router.push(`/run/chat?run_id=${data.run_id}`);
+      const decisionId = data.decision_id;
+      router.push(decisionId ? `/runs?new=${decisionId}` : "/runs");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -274,6 +277,7 @@ export default function IntakePage() {
             </div>
             <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
           </Link>
+          <SessionNav />
         </div>
       </nav>
 
