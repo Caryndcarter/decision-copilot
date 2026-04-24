@@ -315,4 +315,6 @@ export interface DecisionRunResult {
   demo_scenario_id?: DemoScenarioId;
   /** Completed research-starter chats (persisted with the run) */
   research_completions?: ResearchCompletion[];
+  /** Owner of this run (session user id). Optional for legacy runs without auth. */
+  user_id?: string;
 }

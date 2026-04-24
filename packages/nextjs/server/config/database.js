@@ -74,3 +74,23 @@ class Database {
 const database = new Database();
 
 export default database;
+
+// clientPromise — used by @auth/mongodb-adapter and NextAuth
+// Returns a Promise<MongoClient> that resolves to a connected client
+let _clientPromise;
+if (!MONGODB_URI) {
+  // Return a rejected promise if no URI configured (avoids crash at import time)
+  _clientPromise = Promise.reject(new Error("MONGODB_URI is not set"));
+} else if (process.env.NODE_ENV === "development") {
+  // In development, cache on globalThis to survive HMR
+  if (!global._mongoClientPromise) {
+    const devClient = new MongoClient(MONGODB_URI, { maxPoolSize: 10 });
+    global._mongoClientPromise = devClient.connect();
+  }
+  _clientPromise = global._mongoClientPromise;
+} else {
+  const prodClient = new MongoClient(MONGODB_URI, { maxPoolSize: 10 });
+  _clientPromise = prodClient.connect();
+}
+
+export const clientPromise = _clientPromise;
