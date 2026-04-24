@@ -1,4 +1,5 @@
 import "server-only";
+import { LogoLockup } from "@/app/components/logo-icon";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
@@ -22,12 +23,22 @@ function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
         situation: run.intake?.situation || "",
         latestAt: run.createdAt ? new Date(run.createdAt) : new Date(0),
         runs: [],
+        hasUnifiedBrief: false,
+        unifiedBriefRunId: undefined,
       });
     }
     const group = map.get(id)!;
     if (!group.title && run.decision_title) group.title = run.decision_title;
     const runDate = run.createdAt ? new Date(run.createdAt) : new Date(0);
     if (runDate > group.latestAt) group.latestAt = runDate;
+    // Track unified brief: prefer the run that already has one
+    if (run.decision_brief_best_of_worlds) {
+      group.hasUnifiedBrief = true;
+      group.unifiedBriefRunId = run.run_id;
+    } else if (!group.unifiedBriefRunId) {
+      // Fall back to most recent run as anchor for generation
+      group.unifiedBriefRunId = run.run_id;
+    }
     group.runs.push({
       run_id: run.run_id,
       status: run.status,
@@ -87,12 +98,7 @@ export default async function RunsDashboard({
       <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-              </svg>
-            </div>
-            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            <LogoLockup />
           </Link>
           <div className="flex items-center gap-3">
             <Link
