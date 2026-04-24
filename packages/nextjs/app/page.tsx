@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SessionNav } from "@/app/components/session-nav";
 
 // ── Inline SVG icons ──────────────────────────────────────────────────────────
 
@@ -172,20 +173,20 @@ export default function Home() {
       {/* ── Nav ── */}
       <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
         <div className="mx-auto max-w-6xl px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-              </svg>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
             </div>
-            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            <Link href="/runs" className="text-sm text-zinc-400 hover:text-white transition-colors">
+              My decisions
+            </Link>
           </div>
-          <Link
-            href="/intake"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 transition-colors"
-          >
-            Start a decision →
-          </Link>
+          <SessionNav />
         </div>
       </nav>
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { DemoScenarioId } from "@/types/decision";
+import { SessionNav } from "@/app/components/session-nav";
 
 const RUN_RESULT_KEY = "decisionRunResult";
 
@@ -274,6 +275,7 @@ export default function IntakePage() {
             </div>
             <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
           </Link>
+          <SessionNav />
         </div>
       </nav>
 

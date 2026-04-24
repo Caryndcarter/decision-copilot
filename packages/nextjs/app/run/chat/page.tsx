@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { SessionNav } from "@/app/components/session-nav";
 import type { DecisionRunResult, LensQuestion, Posture, DecisionBrief, ProviderSynthesis, SynthesisPoint } from "@/types/decision";
 import type { ClarificationAnswersMap } from "../clarification-form";
 import { ResultContent } from "../result-content";
@@ -1089,14 +1090,19 @@ export function ChatContent() {
       {/* Nav — matches landing/intake */}
       <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
         <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-              </svg>
-            </div>
-            <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+              </div>
+              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+            </Link>
+            <Link href="/runs" className="text-sm text-zinc-400 hover:text-white transition-colors">
+              My decisions
+            </Link>
+          </div>
           <div className="flex items-center gap-2">
             <Link
               href={`/run/result${result.run_id ? `?run_id=${result.run_id}` : ""}`}
@@ -1110,6 +1116,7 @@ export function ChatContent() {
             >
               New decision
             </Link>
+            <SessionNav />
           </div>
         </div>
       </nav>

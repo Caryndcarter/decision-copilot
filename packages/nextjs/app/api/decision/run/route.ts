@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
+import { auth } from "@/auth";
 
 // Extend timeout for LLM-heavy operations (lenses + brief synthesis)
 export const maxDuration = 60; // seconds
@@ -354,7 +355,7 @@ export async function POST(request: NextRequest) {
 async function buildSingleRun(
   intake: DecisionIntake,
   provider: LLMProviderName,
-  options?: { demo_scenario_id?: DemoScenarioId }
+  options?: { demo_scenario_id?: DemoScenarioId; user_id?: string }
 ): Promise<DecisionRunResult> {
   const run_id = randomUUID();
 
@@ -399,6 +400,7 @@ async function buildSingleRun(
     llm_provider: provider,
     ...(phase.decision_title ? { decision_title: phase.decision_title } : {}),
     ...(options?.demo_scenario_id ? { demo_scenario_id: options.demo_scenario_id } : {}),
+    ...(options?.user_id ? { user_id: options.user_id } : {}),
   };
 
   await insertRun(result);
@@ -411,10 +413,13 @@ async function handleIntake(req: InitialRunRequest): Promise<NextResponse> {
     return NextResponse.json({ error: validationError }, { status: 400 });
   }
 
+  const session = await auth();
+  const user_id = session?.user?.id;
+
   const decision_id = req.intake.decision_id || randomUUID();
   const intake: DecisionIntake = { ...req.intake, decision_id } as DecisionIntake;
   const demo_scenario_id = parseDemoScenarioId(req.demo_scenario_id);
-  const runOptions = demo_scenario_id ? { demo_scenario_id } : undefined;
+  const runOptions = { ...(demo_scenario_id ? { demo_scenario_id } : {}), ...(user_id ? { user_id } : {}) };
 
   // "all" mode: run all three providers in parallel, same decision_id
   if (req.llm_provider === "all") {
