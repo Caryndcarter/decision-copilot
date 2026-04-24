@@ -207,15 +207,22 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
         )}
 
         {runId && !anchor && !loadError ? (
-          <p className="mt-6 text-sm text-zinc-500 print:hidden">Loading this run…</p>
+          <p className="mt-6 text-sm text-zinc-500 print:hidden">Loading decision…</p>
         ) : null}
 
         {anchor && !loadError && (
           <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_440px]">
             <div className="min-w-0">
-              <p className="text-sm text-zinc-700 print:mb-2">
-                <span className="font-medium text-zinc-900">Anchor run:</span> {runShortChromeLabel(anchor)}
-              </p>
+              <div className="text-sm text-zinc-700 print:mb-2 space-y-1">
+                <p>
+                  <span className="font-medium text-zinc-900">Decision</span>
+                  <span className="text-zinc-500"> — </span>
+                  <span className="text-zinc-800">{runHeadline(anchor)}</span>
+                </p>
+                <p className="text-xs text-zinc-500 print:hidden">
+                  All provider and posture runs on this decision feed the brief above.
+                </p>
+              </div>
 
               {showIncomplete && (
                 <div
@@ -285,7 +292,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
                     Refresh data
                   </button>
                   {lastSyncedAt != null ? (
-                    <span className="text-xs text-zinc-500" title="Last successful reload of this run and decision list">
+                    <span className="text-xs text-zinc-500" title="Last successful reload of this decision and its runs">
                       Updated {new Date(lastSyncedAt).toLocaleTimeString(undefined, { timeStyle: "short" })}
                     </span>
                   ) : null}
@@ -401,8 +408,9 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
                 <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                   <h2 className="text-base font-semibold text-slate-800">Discuss this unified brief</h2>
                   <p className="mt-1 text-sm text-slate-600">
-                    Claude sees the unified brief plus the same merged run, research, and variant inputs used to build
-                    it—so you can ask what each provider contributed. Chat is saved on this run.
+                    Claude sees the unified brief plus the same merged inputs used to build it (every run on this
+                    decision, research, and variants)—so you can ask what each provider contributed. Chat is saved with
+                    this decision.
                   </p>
                 </div>
                 <UnifiedBriefChat
