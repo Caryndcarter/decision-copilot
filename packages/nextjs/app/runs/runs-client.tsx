@@ -232,7 +232,7 @@ export function RunsClient({
           >
             {/* Decision header */}
             <div className={`px-5 pt-4 pb-4 border-b ${isNew ? "border-indigo-100 bg-indigo-50/40" : "border-zinc-100"}`}>
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 mb-0.5">
                     {isNew && (
@@ -297,15 +297,6 @@ export function RunsClient({
                       >
                         <TrashIcon />
                       </button>
-                      <Link href={`/run/chat?run_id=${run.run_id}`}>
-                        <svg
-                          width="14" height="14" viewBox="0 0 24 24" fill="none"
-                          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                          className="text-zinc-300 group-hover:text-zinc-500 transition-colors"
-                        >
-                          <path d="M9 18l6-6-6-6" />
-                        </svg>
-                      </Link>
                     </div>
                   </div>
                 );
