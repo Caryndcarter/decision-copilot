@@ -3,13 +3,12 @@ import { MongoDBAdapter } from "@auth/mongodb-adapter";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { clientPromise } from "@/server/config/database";
+import { authConfig } from "@/auth.config";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  ...authConfig,
   adapter: MongoDBAdapter(clientPromise),
   session: { strategy: "jwt" },
-  pages: {
-    signIn: "/auth/signin",
-  },
   providers: [
     CredentialsProvider({
       name: "credentials",
