@@ -7,7 +7,7 @@ import { LogoLockup } from "@/app/components/logo-icon";
 import type { DecisionRunResult } from "@/types/decision";
 import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
 import { listIncompleteRunsForBestOfWorlds } from "@/lib/best-of-worlds-incomplete";
-import { runHeadline } from "@/lib/run-display-name";
+import { runHeadline, runShortChromeLabel } from "@/lib/run-display-name";
 import { UnifiedBriefChat } from "../unified-brief-chat";
 import { SessionNav } from "@/app/components/session-nav";
 
