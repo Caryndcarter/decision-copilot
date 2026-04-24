@@ -3,6 +3,38 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+interface ConfirmState {
+  title: string;
+  message: string;
+  onConfirm: () => void;
+}
+
+function ConfirmModal({ state, onCancel }: { state: ConfirmState; onCancel: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onCancel} />
+      <div className="relative w-full max-w-sm rounded-xl border border-zinc-200 bg-white shadow-xl p-6">
+        <h2 className="text-base font-semibold text-zinc-900">{state.title}</h2>
+        <p className="mt-2 text-sm text-zinc-500 leading-relaxed">{state.message}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={onCancel}
+            className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={state.onConfirm}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 transition-colors"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const POSTURE_LABELS: Record<string, string> = {
   explore: "Explore",
   pressure_test: "Pressure test",
@@ -110,6 +142,7 @@ export function RunsClient({
   const [pending, startTransition] = useTransition();
   const [deletingRunId, setDeletingRunId] = useState<string | null>(null);
   const [deletingDecisionId, setDeletingDecisionId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
   function removeRun(run_id: string) {
     setGroups((prev) =>
@@ -123,32 +156,44 @@ export function RunsClient({
     setGroups((prev) => prev.filter((g) => g.decision_id !== decision_id));
   }
 
-  async function handleDeleteRun(run_id: string) {
-    if (!confirm("Delete this run? This cannot be undone.")) return;
-    setDeletingRunId(run_id);
-    try {
-      const ok = await deleteRun(run_id);
-      if (ok) {
-        removeRun(run_id);
-        startTransition(() => router.refresh());
-      }
-    } finally {
-      setDeletingRunId(null);
-    }
+  function handleDeleteRun(run_id: string) {
+    setConfirm({
+      title: "Delete run?",
+      message: "This analysis will be permanently deleted and cannot be recovered.",
+      onConfirm: async () => {
+        setConfirm(null);
+        setDeletingRunId(run_id);
+        try {
+          const ok = await deleteRun(run_id);
+          if (ok) {
+            removeRun(run_id);
+            startTransition(() => router.refresh());
+          }
+        } finally {
+          setDeletingRunId(null);
+        }
+      },
+    });
   }
 
-  async function handleDeleteDecision(group: DecisionGroup) {
+  function handleDeleteDecision(group: DecisionGroup) {
     const runCount = group.runs.length;
     const label = group.title || group.situation.slice(0, 60) || "this decision";
-    if (!confirm(`Delete "${label}" and all ${runCount} run${runCount === 1 ? "" : "s"}? This cannot be undone.`)) return;
-    setDeletingDecisionId(group.decision_id);
-    try {
-      await Promise.all(group.runs.map((r) => deleteRun(r.run_id)));
-      removeDecision(group.decision_id);
-      startTransition(() => router.refresh());
-    } finally {
-      setDeletingDecisionId(null);
-    }
+    setConfirm({
+      title: "Delete decision?",
+      message: `"${label}" and ${runCount === 1 ? "its 1 run" : `all ${runCount} runs`} will be permanently deleted and cannot be recovered.`,
+      onConfirm: async () => {
+        setConfirm(null);
+        setDeletingDecisionId(group.decision_id);
+        try {
+          await Promise.all(group.runs.map((r) => deleteRun(r.run_id)));
+          removeDecision(group.decision_id);
+          startTransition(() => router.refresh());
+        } finally {
+          setDeletingDecisionId(null);
+        }
+      },
+    });
   }
 
   if (groups.length === 0) {
@@ -166,6 +211,8 @@ export function RunsClient({
   }
 
   return (
+    <>
+    {confirm && <ConfirmModal state={confirm} onCancel={() => setConfirm(null)} />}
     <div className="space-y-4">
       {groups.map((group) => {
         const isNew = newDecisionId === group.decision_id;
@@ -268,5 +315,6 @@ export function RunsClient({
         );
       })}
     </div>
+    </>
   );
 }
