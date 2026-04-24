@@ -22,12 +22,22 @@ function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
         situation: run.intake?.situation || "",
         latestAt: run.createdAt ? new Date(run.createdAt) : new Date(0),
         runs: [],
+        hasUnifiedBrief: false,
+        unifiedBriefRunId: undefined,
       });
     }
     const group = map.get(id)!;
     if (!group.title && run.decision_title) group.title = run.decision_title;
     const runDate = run.createdAt ? new Date(run.createdAt) : new Date(0);
     if (runDate > group.latestAt) group.latestAt = runDate;
+    // Track unified brief: prefer the run that already has one
+    if (run.decision_brief_best_of_worlds) {
+      group.hasUnifiedBrief = true;
+      group.unifiedBriefRunId = run.run_id;
+    } else if (!group.unifiedBriefRunId) {
+      // Fall back to most recent run as anchor for generation
+      group.unifiedBriefRunId = run.run_id;
+    }
     group.runs.push({
       run_id: run.run_id,
       status: run.status,
