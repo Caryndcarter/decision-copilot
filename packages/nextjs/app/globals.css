@@ -47,7 +47,7 @@ body {
   pointer-events: none;
 }
 
-/* ── Print / PDF styles (used on Decision Brief page) ── */
+/* ── Print / PDF styles (Decision Brief page, Unified brief page) ── */
 @media print {
   body {
     background: white !important;

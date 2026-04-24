@@ -7,16 +7,19 @@
 
 import "server-only";
 import { getClient } from "@/llm";
+import { anthropic } from "@/llm/anthropic";
 import type { LLMMessage, LLMProvider } from "@/llm/types";
 import type {
   DecisionIntake,
   DecisionBrief,
+  DecisionRunResult,
   LensOutput,
   Clarification,
   ResearchCompletion,
   RunVariant,
 } from "@/types/decision";
 import { BRIEF_PROFILE_IS_DELETE } from "@/lib/brief-profile";
+import { runPostureLabel, runProviderLabel } from "@/lib/run-display-name";
 
 const BRIEF_OUTPUT_SCHEMA = {
   type: "object",
@@ -183,7 +186,7 @@ export function formatLensOutputs(lensOutputs: LensOutput[]): string {
   return parts.join("\n");
 }
 
-function formatClarifications(clarifications: Clarification[]): string {
+export function formatClarifications(clarifications: Clarification[]): string {
   if (!clarifications.length) return "";
   const lines = clarifications.flatMap((c) =>
     c.answers.map((a) => {
@@ -733,5 +736,193 @@ export async function runBriefSynthesis(
     }
   }
 
+  return brief;
+}
+
+// --- Best of all worlds (Anthropic, all runs for decision + merged research & variants) ---
+
+function pickLensOutputsForConsolidatedRun(run: DecisionRunResult): LensOutput[] {
+  const settled = run.status === "complete" || run.status === "pending_brief";
+  return settled
+    ? (run.lens_outputs ?? [])
+    : (run.lens_outputs_first_draft?.length ? run.lens_outputs_first_draft : run.lens_outputs) ?? [];
+}
+
+function pickBriefForConsolidatedRun(run: DecisionRunResult): DecisionBrief | undefined {
+  const settled = run.status === "complete" || run.status === "pending_brief";
+  return settled ? run.decision_brief : (run.decision_brief_first_draft ?? run.decision_brief);
+}
+
+/** Merge research completions from every run; dedupe by `research_id`. */
+export function mergeResearchFromAllRuns(runs: DecisionRunResult[]): ResearchCompletion[] {
+  const seen = new Set<string>();
+  const out: ResearchCompletion[] = [];
+  for (const run of runs) {
+    const tag = `${runProviderLabel(run.llm_provider)} · ${runPostureLabel(run.intake.posture)}`;
+    for (const rc of run.research_completions ?? []) {
+      if (!rc.research_id?.trim()) continue;
+      if (seen.has(rc.research_id)) continue;
+      seen.add(rc.research_id);
+      out.push({
+        ...rc,
+        label: rc.label?.trim() ? `${rc.label.trim()} (${tag})` : tag,
+      });
+    }
+  }
+  return out;
+}
+
+function flattenVariantsFromAllRuns(runs: DecisionRunResult[]): RunVariant[] {
+  const out: RunVariant[] = [];
+  for (const run of runs) {
+    const tag = `${runProviderLabel(run.llm_provider)} · ${runPostureLabel(run.intake.posture)}`;
+    for (const v of run.variants ?? []) {
+      out.push({ ...v, label: `${v.label} — ${tag}` });
+    }
+  }
+  return out;
+}
+
+function formatOneRunForBestOfWorlds(run: DecisionRunResult, maxChars: number): string {
+  const lenses = pickLensOutputsForConsolidatedRun(run);
+  const brief = pickBriefForConsolidatedRun(run);
+  const lines: string[] = [];
+  const draftHint =
+    run.status !== "complete" && run.status !== "pending_brief"
+      ? " (not final — analysis may change after clarification)"
+      : "";
+  lines.push(
+    `## Run: ${runProviderLabel(run.llm_provider)} · ${runPostureLabel(run.intake.posture)}\n**run_id:** ${run.run_id}\n**status:** ${run.status}${draftHint}`
+  );
+  lines.push("\n### Lens analysis\n" + (lenses.length ? formatLensOutputs(lenses) : "(none)"));
+  if (brief) {
+    lines.push("\n### Decision brief (this run)");
+    if (brief.summary) lines.push("Summary: " + truncateForPrompt(brief.summary, 900));
+    if (brief.recommendation) lines.push("Recommendation: " + truncateForPrompt(brief.recommendation, 400));
+    if (brief.key_considerations?.length) {
+      lines.push("Key considerations: " + truncateForPrompt(brief.key_considerations.join("; "), 500));
+    }
+    if (brief.next_steps?.length) {
+      lines.push("Next steps: " + truncateForPrompt(brief.next_steps.join("; "), 500));
+    }
+    const extras = brief.custom_sections?.filter((s) => s.heading?.trim() && s.content?.trim());
+    if (extras?.length) {
+      lines.push("\n### Extra brief sections");
+      for (const s of extras) {
+        lines.push(`#### ${s.heading}\n${truncateForPrompt(s.content, 2000)}`);
+      }
+    }
+  }
+  let body = lines.join("\n");
+  if (body.length > maxChars) {
+    body = body.slice(0, maxChars - 1).replace(/\s+\S*$/, "") + "…";
+  }
+  return body;
+}
+
+/**
+ * Same textual merge payload passed into unified-brief synthesis (anchor intake + clarifications + every eligible run’s
+ * lenses and per-run brief + merged research + merged variants). Excludes the “return JSON brief” instruction.
+ * Used by unified-brief chat so Claude can attribute provider-specific detail beyond the final brief alone.
+ */
+export function buildBestOfWorldsSourceUserContent(anchorRun: DecisionRunResult, allRuns: DecisionRunResult[]): string {
+  const intake = anchorRun.intake;
+  const clar = anchorRun.clarifications ?? [];
+  const researchMerged = mergeResearchFromAllRuns(allRuns);
+  const variantsMerged = flattenVariantsFromAllRuns(allRuns);
+  const runsSorted = [...allRuns].sort((a, b) => {
+    const pa = runProviderLabel(a.llm_provider);
+    const pb = runProviderLabel(b.llm_provider);
+    if (pa !== pb) return pa.localeCompare(pb);
+    return runPostureLabel(a.intake.posture).localeCompare(runPostureLabel(b.intake.posture));
+  });
+  const perBudget = Math.max(3500, Math.floor(52000 / Math.max(1, runsSorted.length)));
+  const runBlocks = runsSorted.map((r) => formatOneRunForBestOfWorlds(r, perBudget)).join("\n\n---\n\n");
+  const researchBlock = formatResearchCompletionsForBrief(researchMerged, 6000);
+  const variantsBlock = formatVariantsForBrief(variantsMerged, 3000);
+  const clarBlock = formatClarifications(clar);
+
+  const userParts: string[] = [
+    `## Decision context (anchor run)\n**Situation:** ${intake.situation}\n**Constraints:** ${intake.constraints}\n**Posture:** ${intake.posture}${intake.leaning_direction ? ` · Leaning toward: ${intake.leaning_direction}` : ""}`,
+  ];
+  if (intake.knowns_assumptions?.trim()) userParts.push(`**Knowns/assumptions:** ${intake.knowns_assumptions}`);
+  if (intake.unknowns?.trim()) userParts.push(`**Unknowns:** ${intake.unknowns}`);
+  if (clarBlock) userParts.push(clarBlock);
+  userParts.push(`## All provider / posture runs (mine for best ideas)\n\n${runBlocks}`);
+  if (researchBlock) userParts.push(`## All research (merged across runs)\n\n${researchBlock}`);
+  if (variantsBlock) userParts.push(`## All saved variants (merged across runs)\n\n${variantsBlock}`);
+  return userParts.join("\n\n---\n\n");
+}
+
+function buildBestOfWorldsBriefMessages(anchorRun: DecisionRunResult, allRuns: DecisionRunResult[]): LLMMessage[] {
+  const systemPrompt = `You are an expert decision coach (Anthropic Claude). Produce ONE structured decision brief that captures the **best ideas across all inputs** below.
+
+**What you receive**
+1) Shared **decision context** (anchor) and clarification answers from the run the user opened.
+2) **Every AI run** on this decision (different providers and/or postures), each with lens analyses and optional standard brief. Some runs may still be **in-flight or awaiting clarification**—treat their text as provisional when status says so.
+3) **All research** the user ran (merged from every run).
+4) **All saved variants** (alternate brief formats) from every run.
+
+**What you must do**
+- **Synthesize**: merge consensus, surface the strongest unique angles from any model, and fold in research and variant insights. Do not paste full runs verbatim.
+- When models **disagree**, name the tension and suggest how to decide or de-risk.
+- **title**: short topic style (not a recommendation sentence).
+- **custom_sections**: prefer [] unless 1–3 appendices add clear new structure (e.g. cross-model comparison table).
+- **next_steps**: at least 3 concrete verb-led actions grounded in the merged material.
+
+Return only structured JSON matching the schema (title, summary, recommendation, key_considerations, next_steps, custom_sections).`;
+
+  const source = buildBestOfWorldsSourceUserContent(anchorRun, allRuns);
+  const userContent =
+    source +
+    "\n\n---\n\n" +
+    `Produce the merged "best of all worlds" brief as structured JSON. next_steps MUST contain at least 3 strings. If some runs were drafts, you may note residual uncertainty briefly in summary or key_considerations.`;
+
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userContent },
+  ];
+}
+
+/**
+ * One Anthropic-generated brief merging all runs (all providers/postures), all research, and all variants.
+ * Caller stores on `decision_brief_best_of_worlds` on the anchor run.
+ */
+export async function runBestOfWorldsBriefSynthesis(
+  anchorRun: DecisionRunResult,
+  allRuns: DecisionRunResult[]
+): Promise<DecisionBrief> {
+  const messages = buildBestOfWorldsBriefMessages(anchorRun, allRuns);
+  const response = await anthropic.run(messages, {
+    schema: BRIEF_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
+    temperature: 0.45,
+    maxTokens: 8192,
+  });
+  if (!response.parsed) {
+    throw new Error("Best-of-worlds brief synthesis did not return valid structured output");
+  }
+  const generated_at = new Date().toISOString();
+  let brief = parseBriefOutput(response.parsed, generated_at);
+  const intake = anchorRun.intake;
+  const lensOutputs = pickLensOutputsForConsolidatedRun(anchorRun);
+  const clarifications = anchorRun.clarifications ?? [];
+  const stableTitle =
+    anchorRun.decision_title?.trim() || anchorRun.decision_brief?.title?.trim() || undefined;
+  if (stableTitle) {
+    brief = { ...brief, title: stableTitle };
+  }
+  const provider: LLMProvider = "anthropic";
+  if (brief.next_steps.length < MIN_NEXT_STEPS) {
+    const repaired = await runNextStepsRepair(intake, lensOutputs, clarifications, brief, provider);
+    if (repaired?.length) {
+      brief = {
+        ...brief,
+        next_steps: mergeUniqueStepLists(brief.next_steps, repaired),
+      };
+    }
+  }
+  if (brief.next_steps.length < MIN_NEXT_STEPS) {
+    brief = { ...brief, next_steps: padNextStepsToMinimum(brief.next_steps, intake) };
+  }
   return brief;
 }

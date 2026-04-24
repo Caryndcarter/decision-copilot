@@ -294,6 +294,16 @@ export interface DecisionRunResult {
    * Generated on demand; the standard `decision_brief` stays the primary editable brief.
    */
   decision_brief_comprehensive?: DecisionBrief;
+  /**
+   * Anthropic “unified brief”: merges all runs for this decision (all providers/postures), plus research and variants
+   * from every run. Stored on the anchor run used to open the flow.
+   */
+  decision_brief_best_of_worlds?: DecisionBrief;
+  /** Q&A about the unified brief only (Anthropic; unified brief page). */
+  unified_brief_chat_messages?: {
+    role: "user" | "assistant";
+    content: string;
+  }[];
   /** First-draft analysis by lens (before any clarification); always set on intake */
   lens_outputs_first_draft?: LensOutput[];
   /** First-draft decision brief, if any (before any clarification) */

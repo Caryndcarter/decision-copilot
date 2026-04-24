@@ -282,6 +282,10 @@ async function finishLensesPhase(
 // Route Handlers
 // ============================================
 
+const RUN_GET_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, must-revalidate",
+};
+
 /** GET /api/decision/run?run_id=xxx — fetch one run. GET /api/decision/run?decision_id=xxx — list runs for that decision (for posture dropdown). */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
@@ -290,15 +294,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (run_id?.trim()) {
     const run = await getRun(run_id.trim());
     if (!run) {
-      return NextResponse.json({ error: "Run not found" }, { status: 404 });
+      return NextResponse.json({ error: "Run not found" }, { status: 404, headers: RUN_GET_NO_STORE_HEADERS });
     }
-    return NextResponse.json(run);
+    return NextResponse.json(run, { headers: RUN_GET_NO_STORE_HEADERS });
   }
   if (decision_id?.trim()) {
     const runs = await getRunsByDecisionId(decision_id.trim());
-    return NextResponse.json({ runs });
+    return NextResponse.json({ runs }, { headers: RUN_GET_NO_STORE_HEADERS });
   }
-  return NextResponse.json({ error: "run_id or decision_id query parameter is required" }, { status: 400 });
+  return NextResponse.json(
+    { error: "run_id or decision_id query parameter is required" },
+    { status: 400, headers: RUN_GET_NO_STORE_HEADERS }
+  );
 }
 
 export async function POST(request: NextRequest) {

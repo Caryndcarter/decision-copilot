@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense, useRef } from "react";
+import { LogoLockup } from "@/app/components/logo-icon";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SessionNav } from "@/app/components/session-nav";
@@ -10,6 +11,7 @@ import { CollapsibleBlock } from "../collapsible-block";
 import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
 import { isMeaningfulResearchText, researchCompletionNavLines } from "@/lib/research-structured-response";
 import { runHeadline, runPostureLabel, runShortChromeLabel } from "@/lib/run-display-name";
+import { runHasAnalysisForUnifiedBrief } from "@/lib/unified-brief-eligibility";
 import { scrollToAnalysisVersion } from "@/lib/run-analysis-scroll";
 import { AlertModal, ConfirmModal } from "../confirm-modal";
 
@@ -239,10 +241,7 @@ function RunResultContent() {
         <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
           <div className="mx-auto max-w-3xl px-6 py-3 flex items-center gap-2">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              </div>
-              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+              <LogoLockup />
             </Link>
           </div>
         </nav>
@@ -266,10 +265,7 @@ function RunResultContent() {
         <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
           <div className="mx-auto max-w-3xl px-6 py-3 flex items-center gap-2">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              </div>
-              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+              <LogoLockup />
             </Link>
           </div>
         </nav>
@@ -336,21 +332,25 @@ function RunResultContent() {
         <div className="mx-auto max-w-3xl px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-                </svg>
-              </div>
-              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+              <LogoLockup />
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               href={`/run/chat${result.run_id ? `?run_id=${result.run_id}` : ""}`}
               className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
             >
               Chat view
             </Link>
+            {!activeVariantId && runHasAnalysisForUnifiedBrief(result) ? (
+              <Link
+                href={`/run/best-of-worlds?run_id=${encodeURIComponent(result.run_id)}`}
+                title="One brief merging every provider run, research, and variants (Anthropic)"
+                className="inline-flex items-center rounded-lg border border-sky-600/80 bg-sky-950/40 px-3 py-1.5 text-sm font-medium text-sky-100 hover:bg-sky-900/60 hover:text-white transition-colors"
+              >
+                Unified brief
+              </Link>
+            ) : null}
             <Link
               href="/intake"
               className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
