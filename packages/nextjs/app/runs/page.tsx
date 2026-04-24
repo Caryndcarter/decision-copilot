@@ -124,12 +124,17 @@ async function getUserRuns(userId: string, isAdmin: boolean): Promise<RunWithMet
   }
 }
 
-export default async function RunsDashboard() {
+export default async function RunsDashboard({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string }>;
+}) {
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/auth/signin?callbackUrl=/runs");
   }
 
+  const { new: newDecisionId } = await searchParams;
   const isAdmin = (session.user as { is_admin?: boolean }).is_admin ?? false;
   const runs = await getUserRuns(session.user.id, isAdmin);
   const groups = groupByDecision(runs);
@@ -186,6 +191,7 @@ export default async function RunsDashboard() {
         ) : (
           <div className="space-y-4">
             {groups.map((group) => {
+              const isNew = newDecisionId === group.decision_id;
               const headline = group.title || group.situation.slice(0, 80) || "Untitled decision";
               const snippet = group.title && group.situation
                 ? group.situation.slice(0, 140) + (group.situation.length > 140 ? "…" : "")
@@ -195,14 +201,24 @@ export default async function RunsDashboard() {
                 : null;
 
               return (
-                <div key={group.decision_id} className="rounded-xl border border-zinc-200 bg-white shadow-sm overflow-hidden">
+                <div
+                  key={group.decision_id}
+                  className={`rounded-xl border bg-white shadow-sm overflow-hidden ${isNew ? "border-indigo-400 ring-2 ring-indigo-200" : "border-zinc-200"}`}
+                >
                   {/* Decision header */}
-                  <div className="px-5 pt-5 pb-4 border-b border-zinc-100">
+                  <div className={`px-5 pt-5 pb-4 border-b ${isNew ? "border-indigo-100 bg-indigo-50/40" : "border-zinc-100"}`}>
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-zinc-900 leading-snug">
-                          {headline}
-                        </p>
+                        <div className="flex items-center gap-2 mb-0.5">
+                          {isNew && (
+                            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
+                              New
+                            </span>
+                          )}
+                          <p className="text-sm font-semibold text-zinc-900 leading-snug">
+                            {headline}
+                          </p>
+                        </div>
                         {snippet && (
                           <p className="mt-1 text-xs text-zinc-500 leading-relaxed line-clamp-2">
                             {snippet}
