@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { clientPromise } from "@/server/config/database";
+import { SessionNav } from "@/app/components/session-nav";
 import type { DecisionRunResult } from "@/types/decision";
 
 const POSTURE_LABELS: Record<string, string> = {
@@ -101,13 +102,13 @@ export default async function RunsDashboard() {
             <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
           </Link>
           <div className="flex items-center gap-3">
-            <span className="text-sm text-zinc-400">{session.user.email}</span>
             <Link
               href="/intake"
               className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
             >
               New decision
             </Link>
+            <SessionNav />
           </div>
         </div>
       </nav>
