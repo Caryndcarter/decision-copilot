@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     const normalizedEmail = email.toLowerCase().trim();
 
     const client = await clientPromise;
-    const db = client.db();
+    const db = client.db(process.env.DB_NAME || "decision-copilot");
 
     const existing = await db.collection("users").findOne({ email: normalizedEmail });
     if (existing) {

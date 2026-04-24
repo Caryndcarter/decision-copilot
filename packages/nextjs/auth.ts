@@ -19,7 +19,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
         const client = await clientPromise;
-        const db = client.db();
+        const db = client.db(process.env.DB_NAME || "decision-copilot");
         const user = await db.collection("users").findOne({ email: String(credentials.email).toLowerCase() });
         if (!user || !user.passwordHash) return null;
         const valid = await bcrypt.compare(String(credentials.password), user.passwordHash);
