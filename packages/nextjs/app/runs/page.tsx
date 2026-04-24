@@ -61,7 +61,52 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-async function getUserRuns(userId: string, isAdmin: boolean): Promise<DecisionRunResult[]> {
+type RunWithMeta = DecisionRunResult & { createdAt?: Date | string };
+
+interface DecisionGroup {
+  decision_id: string;
+  title: string;
+  situation: string;
+  latestAt: Date;
+  runs: RunWithMeta[];
+}
+
+function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
+  const map = new Map<string, DecisionGroup>();
+
+  for (const run of runs) {
+    const id = run.decision_id;
+    if (!map.has(id)) {
+      map.set(id, {
+        decision_id: id,
+        title: run.decision_title || "",
+        situation: run.intake?.situation || "",
+        latestAt: run.createdAt ? new Date(run.createdAt) : new Date(0),
+        runs: [],
+      });
+    }
+    const group = map.get(id)!;
+    // Use whichever run has a decision_title
+    if (!group.title && run.decision_title) group.title = run.decision_title;
+    const runDate = run.createdAt ? new Date(run.createdAt) : new Date(0);
+    if (runDate > group.latestAt) group.latestAt = runDate;
+    group.runs.push(run);
+  }
+
+  // Sort runs within each group newest first
+  for (const group of map.values()) {
+    group.runs.sort((a, b) => {
+      const da = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const db = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return db - da;
+    });
+  }
+
+  // Sort groups newest first
+  return Array.from(map.values()).sort((a, b) => b.latestAt.getTime() - a.latestAt.getTime());
+}
+
+async function getUserRuns(userId: string, isAdmin: boolean): Promise<RunWithMeta[]> {
   try {
     const client = await clientPromise;
     const db = client.db(process.env.DB_NAME || "decision-copilot");
@@ -70,9 +115,9 @@ async function getUserRuns(userId: string, isAdmin: boolean): Promise<DecisionRu
       .collection("runs")
       .find(query)
       .sort({ createdAt: -1 })
-      .limit(100)
+      .limit(200)
       .toArray();
-    return docs as unknown as DecisionRunResult[];
+    return docs as unknown as RunWithMeta[];
   } catch (err) {
     console.error("[runs page] Error fetching runs:", err);
     return [];
@@ -87,6 +132,7 @@ export default async function RunsDashboard() {
 
   const isAdmin = (session.user as { is_admin?: boolean }).is_admin ?? false;
   const runs = await getUserRuns(session.user.id, isAdmin);
+  const groups = groupByDecision(runs);
 
   return (
     <main className="min-h-screen bg-zinc-50">
@@ -117,13 +163,17 @@ export default async function RunsDashboard() {
       <div className="border-b border-zinc-200 bg-white">
         <div className="mx-auto max-w-4xl px-6 py-8">
           <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">My decisions</h1>
-          <p className="mt-1.5 text-sm text-zinc-500">Your decision analyses and briefs</p>
+          <p className="mt-1.5 text-sm text-zinc-500">
+            {groups.length === 0
+              ? "No decisions yet"
+              : `${groups.length} decision${groups.length === 1 ? "" : "s"}, ${runs.length} run${runs.length === 1 ? "" : "s"}`}
+          </p>
         </div>
       </div>
 
-      {/* Runs list */}
+      {/* Groups */}
       <div className="mx-auto max-w-4xl px-6 py-8">
-        {runs.length === 0 ? (
+        {groups.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-12 text-center">
             <p className="text-zinc-500 text-sm">No decisions yet.</p>
             <Link
@@ -134,49 +184,69 @@ export default async function RunsDashboard() {
             </Link>
           </div>
         ) : (
-          <div className="space-y-3">
-            {runs.map((run) => {
-              const headline =
-                run.decision_title ||
-                run.intake?.situation?.slice(0, 80) ||
-                "Untitled decision";
-              const runWithMeta = run as unknown as { createdAt?: Date | string };
-              const date = runWithMeta.createdAt
-                ? new Date(runWithMeta.createdAt).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })
+          <div className="space-y-4">
+            {groups.map((group) => {
+              const headline = group.title || group.situation.slice(0, 80) || "Untitled decision";
+              const snippet = group.title && group.situation
+                ? group.situation.slice(0, 140) + (group.situation.length > 140 ? "…" : "")
+                : null;
+              const groupDate = group.latestAt.getTime() > 0
+                ? group.latestAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
                 : null;
 
               return (
-                <Link
-                  key={run.run_id}
-                  href={`/run/chat?run_id=${run.run_id}`}
-                  className="block rounded-xl border border-zinc-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-zinc-900 leading-snug truncate">
-                        {headline}
-                      </p>
-                      {run.intake?.situation && run.decision_title && (
-                        <p className="mt-1 text-xs text-zinc-500 leading-relaxed line-clamp-2">
-                          {run.intake.situation.slice(0, 120)}
-                          {run.intake.situation.length > 120 ? "…" : ""}
+                <div key={group.decision_id} className="rounded-xl border border-zinc-200 bg-white shadow-sm overflow-hidden">
+                  {/* Decision header */}
+                  <div className="px-5 pt-5 pb-4 border-b border-zinc-100">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-zinc-900 leading-snug">
+                          {headline}
                         </p>
-                      )}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {run.intake?.posture && <PostureBadge posture={run.intake.posture} />}
-                        {run.llm_provider && <ProviderBadge provider={run.llm_provider} />}
-                        <StatusBadge status={run.status} />
+                        {snippet && (
+                          <p className="mt-1 text-xs text-zinc-500 leading-relaxed line-clamp-2">
+                            {snippet}
+                          </p>
+                        )}
                       </div>
+                      {groupDate && (
+                        <time className="shrink-0 text-xs text-zinc-400 mt-0.5">{groupDate}</time>
+                      )}
                     </div>
-                    {date && (
-                      <time className="shrink-0 text-xs text-zinc-400 mt-0.5">{date}</time>
-                    )}
                   </div>
-                </Link>
+
+                  {/* Runs within this decision */}
+                  <div className="divide-y divide-zinc-100">
+                    {group.runs.map((run) => {
+                      const runDate = run.createdAt
+                        ? new Date(run.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+                        : null;
+                      return (
+                        <Link
+                          key={run.run_id}
+                          href={`/run/chat?run_id=${run.run_id}`}
+                          className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-zinc-50 transition-colors group"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            {run.intake?.posture && <PostureBadge posture={run.intake.posture} />}
+                            {run.llm_provider && <ProviderBadge provider={run.llm_provider} />}
+                            <StatusBadge status={run.status} />
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            {runDate && <time className="text-xs text-zinc-400">{runDate}</time>}
+                            <svg
+                              width="14" height="14" viewBox="0 0 24 24" fill="none"
+                              stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                              className="text-zinc-300 group-hover:text-zinc-500 transition-colors"
+                            >
+                              <path d="M9 18l6-6-6-6"/>
+                            </svg>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>
