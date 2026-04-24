@@ -240,10 +240,7 @@ function RunResultContent() {
         <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
           <div className="mx-auto max-w-3xl px-6 py-3 flex items-center gap-2">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              </div>
-              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+              <LogoLockup />
             </Link>
           </div>
         </nav>
@@ -267,10 +264,7 @@ function RunResultContent() {
         <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
           <div className="mx-auto max-w-3xl px-6 py-3 flex items-center gap-2">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              </div>
-              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+              <LogoLockup />
             </Link>
           </div>
         </nav>
@@ -337,12 +331,7 @@ function RunResultContent() {
         <div className="mx-auto max-w-3xl px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-                </svg>
-              </div>
-              <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
+              <LogoLockup />
             </Link>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
