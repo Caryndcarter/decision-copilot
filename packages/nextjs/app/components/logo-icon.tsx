@@ -1,46 +1,30 @@
 /**
  * Chess knight logo mark — used in the nav across all pages.
- * Rendered inside a w-7 h-7 rounded-lg bg-indigo-500 container.
+ * Rendered inside a small indigo rounded square.
  */
 export function LogoIcon() {
   return (
     <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      viewBox="0 0 45 45"
       fill="white"
       stroke="none"
       aria-hidden="true"
     >
-      {/* Chess knight silhouette facing right */}
-      <path d="
-        M 7 21
-        L 17 21
-        L 17 19
-        L 15.5 19
-        L 14.5 16
-        C 16.5 14.8 18 12.5 18 10
-        C 18 8 17.2 6.5 16 5.5
-        L 17 4
-        L 15 3.5
-        L 14 5
-        C 13.4 4.7 12.7 4.5 12 4.5
-        C 9.2 4.5 7 6.8 7 10
-        C 7 11.2 7.4 12.4 8 13.3
-        L 7.5 15
-        L 9 15.5
-        L 8.5 19
-        L 7 19
-        Z
-      " />
-      {/* Eye */}
-      <circle cx="14" cy="9" r="0.8" fill="#6366f1" />
+      {/* Wikipedia/standard chess knight piece path, simplified */}
+      <path d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18" />
+      <path d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10" />
+      <path d="M 9.5,25.5 A 0.5,0.5 0 1 1 8.5,25.5 A 0.5,0.5 0 1 1 9.5,25.5 z" fill="#6366f1" />
+      <path d="M 15,15.5 A 0.5,1.5 0 1 1 14,15.5 A 0.5,1.5 0 1 1 15,15.5 z" fill="rgba(0,0,0,0.2)" transform="matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)" />
+      <rect x="10" y="39" width="28" height="4" rx="2" />
+      <rect x="12" y="36" width="24" height="3.5" rx="1.5" />
     </svg>
   );
 }
 
 /**
- * Full logo lockup: icon mark + wordmark. Accepts className for the wrapper.
+ * Full logo lockup: icon mark + wordmark.
  */
 export function LogoLockup({ className }: { className?: string }) {
   return (
