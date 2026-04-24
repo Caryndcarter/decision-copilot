@@ -182,9 +182,6 @@ export default function Home() {
               </div>
               <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
             </div>
-            <Link href="/runs" className="text-sm text-zinc-400 hover:text-white transition-colors">
-              My decisions
-            </Link>
           </div>
           <SessionNav />
         </div>

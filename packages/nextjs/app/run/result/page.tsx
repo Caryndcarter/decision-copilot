@@ -343,9 +343,6 @@ function RunResultContent() {
               </div>
               <span className="text-white font-semibold tracking-tight">Decision Copilot</span>
             </Link>
-            <Link href="/runs" className="text-sm text-zinc-400 hover:text-white transition-colors">
-              My decisions
-            </Link>
           </div>
           <div className="flex items-center gap-2">
             <Link

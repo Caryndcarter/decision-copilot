@@ -63,7 +63,7 @@ function StatusBadge({ status }: { status: string }) {
 async function getUserRuns(userId: string, isAdmin: boolean): Promise<DecisionRunResult[]> {
   try {
     const client = await clientPromise;
-    const db = client.db();
+    const db = client.db(process.env.DB_NAME || "decision-copilot");
     const query = isAdmin ? {} : { user_id: userId };
     const docs = await db
       .collection("runs")
