@@ -211,7 +211,7 @@ export function RunsClient({
                     onClick={() => handleDeleteDecision(group)}
                     disabled={isDeletingDecision || pending}
                     title="Delete decision"
-                    className="rounded p-1 text-zinc-300 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-40"
+                    className="rounded p-1 text-zinc-400 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-40"
                   >
                     <TrashIcon />
                   </button>
@@ -246,7 +246,7 @@ export function RunsClient({
                         onClick={() => handleDeleteRun(run.run_id)}
                         disabled={isDeletingRun || pending}
                         title="Delete run"
-                        className="rounded p-1 text-zinc-200 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all disabled:opacity-40"
+                        className="rounded p-1 text-zinc-400 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-40"
                       >
                         <TrashIcon />
                       </button>
