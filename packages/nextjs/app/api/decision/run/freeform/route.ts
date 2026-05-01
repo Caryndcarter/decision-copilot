@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { auth } from "@/auth";
-import type { DecisionIntake, Posture } from "@/types/decision";
+import type { DecisionIntake, DecisionRunResult, Posture } from "@/types/decision";
 import { runFreeformAnalysis } from "@/lenses/freeform";
+import { insertRun } from "@/lib/db/runs";
 
 export const maxDuration = 60;
 
@@ -31,8 +32,32 @@ export async function POST(request: NextRequest) {
     }
 
     const intake: DecisionIntake = { ...raw, decision_id: randomUUID() } as DecisionIntake;
-    const result = await runFreeformAnalysis(intake);
-    return NextResponse.json(result);
+    const freeformResult = await runFreeformAnalysis(intake);
+
+    const run: DecisionRunResult = {
+      decision_id: intake.decision_id,
+      run_id: randomUUID(),
+      status: "complete",
+      intake,
+      clarification_questions: [],
+      clarification_needed: false,
+      clarifications: [],
+      lens_outputs: [],
+      llm_provider: "anthropic",
+      freeform_output: freeformResult.output,
+      user_id: session.user.id,
+    };
+
+    await insertRun(run);
+
+    return NextResponse.json({
+      run_id: run.run_id,
+      decision_id: run.decision_id,
+      model: freeformResult.model,
+      generated_at: freeformResult.generated_at,
+      output: freeformResult.output,
+      intake,
+    });
   } catch (error) {
     console.error("[freeform]", error);
     return NextResponse.json(

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { LogoLockup } from "@/app/components/logo-icon";
+import { SessionNav } from "@/app/components/session-nav";
 import type { FreeformResult } from "@/lenses/freeform";
 
 const STORAGE_KEY = "freeformResult";
@@ -106,8 +109,8 @@ function SectionRenderer({ sectionKey, value, depth = 0 }: { sectionKey: string;
 
 // ── Chat panel ────────────────────────────────────────────────────────────────
 
-function ChatPanel({ result }: { result: FreeformResult }) {
-  const chatKey = CHAT_STORAGE_PREFIX + result.generated_at;
+function ChatPanel({ result, runId }: { result: FreeformResult; runId: string | null }) {
+  const chatKey = CHAT_STORAGE_PREFIX + (runId ?? result.generated_at);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     if (typeof window === "undefined") return [];
@@ -123,7 +126,6 @@ function ChatPanel({ result }: { result: FreeformResult }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     try {
@@ -147,29 +149,34 @@ function ChatPanel({ result }: { result: FreeformResult }) {
     setLoading(true);
 
     try {
+      const body = runId
+        ? { run_id: runId, messages, newMessage: text }
+        : { messages, newMessage: text, output: result.output, intake: result.intake };
+
       const res = await fetch("/api/decision/run/freeform/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages,
-          newMessage: text,
-          output: result.output,
-          intake: result.intake,
-        }),
+        body: JSON.stringify(body),
       });
 
       const data = (await res.json()) as { content?: string; error?: string };
 
       if (!res.ok) {
+        console.error("[freeform/chat] server error", res.status, data);
         setError(data.error ?? `Error ${res.status}`);
-        setMessages(messages); // revert optimistic add
+        // Keep user message in chat so they don't lose it
         return;
       }
 
-      setMessages([...next, { role: "assistant", content: data.content ?? "" }]);
+      if (!data.content) {
+        setError("Claude returned an empty response — please try again.");
+        return;
+      }
+
+      setMessages([...next, { role: "assistant", content: data.content }]);
     } catch (err) {
+      console.error("[freeform/chat] fetch error", err);
       setError(err instanceof Error ? err.message : "Something went wrong");
-      setMessages(messages);
     } finally {
       setLoading(false);
     }
@@ -224,7 +231,9 @@ function ChatPanel({ result }: { result: FreeformResult }) {
           </div>
         )}
         {error && (
-          <p className="text-xs text-red-600 text-center">{error}</p>
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {error}
+          </div>
         )}
         <div ref={bottomRef} />
       </div>
@@ -232,7 +241,6 @@ function ChatPanel({ result }: { result: FreeformResult }) {
       <div className="border-t border-zinc-100 px-3 py-3">
         <div className="flex gap-2 items-end">
           <textarea
-            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -253,88 +261,157 @@ function ChatPanel({ result }: { result: FreeformResult }) {
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────────────────────
+// ── Inner page (needs useSearchParams) ───────────────────────────────────────
 
-export default function FreeformResultPage() {
+function FreeformContent() {
+  const searchParams = useSearchParams();
+  const runId = searchParams.get("run_id");
+
   const [result, setResult] = useState<FreeformResult | null>(null);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    if (runId) {
+      fetch(`/api/decision/run?run_id=${runId}`)
+        .then((r) => r.json())
+        .then((data: { freeform_output?: Record<string, unknown>; intake?: unknown; error?: string }) => {
+          if (data.freeform_output && data.intake) {
+            setResult({
+              output: data.freeform_output,
+              intake: data.intake as FreeformResult["intake"],
+              model: "claude-sonnet-4-6",
+              generated_at: new Date().toISOString(),
+            });
+          } else {
+            setMissing(true);
+          }
+        })
+        .catch(() => setMissing(true));
+      return;
+    }
+
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) { setMissing(true); return; }
     try { setResult(JSON.parse(raw) as FreeformResult); }
     catch { setMissing(true); }
-  }, []);
+  }, [runId]);
 
   if (missing) {
     return (
       <main className="min-h-screen bg-zinc-50 flex items-center justify-center">
         <div className="text-center">
           <p className="text-zinc-600">No result found.</p>
-          <Link href="/intake" className="mt-3 inline-block text-sm text-indigo-600 hover:underline">
-            ← Back to intake
+          <Link href="/runs" className="mt-3 inline-block text-sm text-indigo-600 hover:underline">
+            ← My Decisions
           </Link>
         </div>
       </main>
     );
   }
 
-  if (!result) {
-    return (
-      <main className="min-h-screen bg-zinc-50 flex items-center justify-center">
-        <p className="text-zinc-500 text-sm">Loading…</p>
-      </main>
-    );
-  }
+  const headline = result
+    ? result.intake.situation.slice(0, 80) + (result.intake.situation.length > 80 ? "…" : "")
+    : null;
 
   return (
     <main className="min-h-screen bg-zinc-50">
-      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white shadow-sm">
-        <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-base font-semibold text-zinc-900 leading-tight line-clamp-1">
-              {result.intake.situation.slice(0, 80)}{result.intake.situation.length > 80 ? "…" : ""}
-            </h1>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Free-form · {result.model} · {new Date(result.generated_at).toLocaleTimeString()}
-            </p>
-          </div>
-          <Link href="/intake" className="shrink-0 text-sm text-zinc-500 hover:text-zinc-700">
-            ← New decision
+      {/* Nav — matches chat page */}
+      <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+        <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2">
+            <LogoLockup />
           </Link>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Link
+              href="/intake"
+              className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
+            >
+              New decision
+            </Link>
+            <SessionNav />
+          </div>
+        </div>
+      </nav>
+
+      {/* Toolbar — title + metadata */}
+      <header className="border-b border-zinc-200 bg-white shadow-sm">
+        <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+          {result ? (
+            <div>
+              <h1 className="text-base font-semibold text-zinc-900 leading-tight">{headline}</h1>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Free-form · Anthropic · {result.model}
+              </p>
+            </div>
+          ) : (
+            <div className="h-8 w-48 animate-pulse rounded bg-zinc-100" />
+          )}
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl px-6 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
+      {!result ? (
+        <div className="mx-auto max-w-2xl px-6 py-12">
+          <p className="text-zinc-500 text-sm">Loading…</p>
+        </div>
+      ) : (
+        <div className="mx-auto max-w-7xl px-6 py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
 
-          {/* Analysis */}
-          <div className="space-y-4">
-            <div className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-700">
-              Claude chose its own schema for this analysis — sections and field names are model-generated.
+            {/* Analysis */}
+            <div className="space-y-4">
+              <div className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-700">
+                Claude chose its own schema for this analysis — sections and field names are model-generated.
+              </div>
+
+              {Object.entries(result.output).map(([key, value]) => (
+                <SectionRenderer key={key} sectionKey={key} value={value} depth={0} />
+              ))}
+
+              <details className="rounded-xl border border-zinc-200 bg-white shadow-sm">
+                <summary className="cursor-pointer px-5 py-4 text-sm font-medium text-zinc-500 hover:text-zinc-700">
+                  Raw JSON output
+                </summary>
+                <pre className="px-5 pb-5 text-xs text-zinc-600 overflow-auto whitespace-pre-wrap">
+                  {JSON.stringify(result.output, null, 2)}
+                </pre>
+              </details>
             </div>
 
-            {Object.entries(result.output).map(([key, value]) => (
-              <SectionRenderer key={key} sectionKey={key} value={value} depth={0} />
-            ))}
+            {/* Chat sidebar */}
+            <div className="lg:sticky lg:top-[105px] h-[calc(100vh-130px)]">
+              <ChatPanel result={result} runId={runId} />
+            </div>
 
-            <details className="rounded-xl border border-zinc-200 bg-white shadow-sm">
-              <summary className="cursor-pointer px-5 py-4 text-sm font-medium text-zinc-500 hover:text-zinc-700">
-                Raw JSON output
-              </summary>
-              <pre className="px-5 pb-5 text-xs text-zinc-600 overflow-auto whitespace-pre-wrap">
-                {JSON.stringify(result.output, null, 2)}
-              </pre>
-            </details>
           </div>
-
-          {/* Chat sidebar */}
-          <div className="lg:sticky lg:top-[73px] h-[calc(100vh-100px)]">
-            <ChatPanel result={result} />
-          </div>
-
         </div>
-      </div>
+      )}
     </main>
+  );
+}
+
+// ── Page ──────────────────────────────────────────────────────────────────────
+
+export default function FreeformResultPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-zinc-50">
+          <nav className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/95 backdrop-blur-sm">
+            <div className="mx-auto max-w-7xl px-6 py-3 flex items-center justify-between gap-4">
+              <LogoLockup />
+            </div>
+          </nav>
+          <div className="mx-auto max-w-2xl px-6 py-12">
+            <p className="text-zinc-500 text-sm">Loading…</p>
+          </div>
+        </main>
+      }
+    >
+      <FreeformContent />
+    </Suspense>
   );
 }

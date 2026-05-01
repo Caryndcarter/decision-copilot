@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { anthropic } from "@/llm/anthropic";
+import { getRun } from "@/lib/db/runs";
 import type { DecisionIntake } from "@/types/decision";
 
 export const maxDuration = 60;
@@ -11,10 +12,12 @@ interface ChatMessage {
 }
 
 interface FreeformChatRequest {
+  run_id: string;
   messages: ChatMessage[];
   newMessage: string;
-  output: Record<string, unknown>;
-  intake: DecisionIntake;
+  // Legacy fallback fields (used when run_id is absent)
+  output?: Record<string, unknown>;
+  intake?: DecisionIntake;
 }
 
 function buildSystemPrompt(intake: DecisionIntake, output: Record<string, unknown>): string {
@@ -44,16 +47,35 @@ export async function POST(request: NextRequest) {
     }
 
     const body = (await request.json()) as FreeformChatRequest;
-    const { messages, newMessage, output, intake } = body;
+    const { run_id, messages, newMessage, output: bodyOutput, intake: bodyIntake } = body;
 
     if (!newMessage?.trim()) {
       return NextResponse.json({ error: "newMessage is required" }, { status: 400 });
     }
-    if (!output || typeof output !== "object") {
-      return NextResponse.json({ error: "output is required" }, { status: 400 });
-    }
-    if (!intake?.situation) {
-      return NextResponse.json({ error: "intake is required" }, { status: 400 });
+
+    let output: Record<string, unknown>;
+    let intake: DecisionIntake;
+
+    if (run_id) {
+      const run = await getRun(run_id);
+      if (!run) {
+        return NextResponse.json({ error: "Run not found" }, { status: 404 });
+      }
+      if (!run.freeform_output) {
+        return NextResponse.json({ error: "Run has no freeform output" }, { status: 400 });
+      }
+      output = run.freeform_output;
+      intake = run.intake;
+    } else {
+      // Legacy: client sent full output + intake
+      if (!bodyOutput || typeof bodyOutput !== "object") {
+        return NextResponse.json({ error: "output is required" }, { status: 400 });
+      }
+      if (!bodyIntake?.situation) {
+        return NextResponse.json({ error: "intake is required" }, { status: 400 });
+      }
+      output = bodyOutput;
+      intake = bodyIntake;
     }
 
     const systemPrompt = buildSystemPrompt(intake, output);

@@ -341,4 +341,6 @@ export interface DecisionRunResult {
   research_completions?: ResearchCompletion[];
   /** Owner of this run (session user id). Optional for legacy runs without auth. */
   user_id?: string;
+  /** Free-form analysis output (model-chosen schema). Set when this run was created via the freeform endpoint. */
+  freeform_output?: Record<string, unknown>;
 }
