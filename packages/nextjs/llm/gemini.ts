@@ -115,6 +115,8 @@ export async function run(
   if (options.schema) {
     generationConfig.responseMimeType = "application/json";
     generationConfig.responseSchema = sanitizeSchema(options.schema as Record<string, unknown>);
+  } else if (options.preferJsonObject) {
+    generationConfig.responseMimeType = "application/json";
   }
 
   const requestBody: Record<string, unknown> = {
@@ -192,7 +194,7 @@ export async function run(
   }
 
   let parsed: unknown;
-  if (options.schema) {
+  if (options.schema || options.preferJsonObject) {
     let jsonStr = content.trim();
     // Strip markdown code fences (Gemini sometimes wraps JSON in ```json ... ```)
     const fenceMatch = jsonStr.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);

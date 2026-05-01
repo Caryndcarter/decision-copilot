@@ -1,5 +1,5 @@
 /**
- * Freeform analysis lens — Claude chooses its own schema.
+ * Freeform analysis — the model chooses its own JSON shape (no fixed schema).
  *
  * Presents the standard structure as a suggestion but explicitly invites
  * the model to reorganize, rename, add, or drop sections as it sees fit.
@@ -8,7 +8,8 @@
  */
 
 import "server-only";
-import { anthropic } from "@/llm/anthropic";
+import { getClient } from "@/llm";
+import type { LLMProvider } from "@/llm/types";
 import type { DecisionIntake } from "@/types/decision";
 
 const SUGGESTED_SCHEMA = `{
@@ -40,7 +41,29 @@ export interface FreeformResult {
   intake: DecisionIntake;
 }
 
-export async function runFreeformAnalysis(intake: DecisionIntake): Promise<FreeformResult> {
+export function parseFreeformJsonFromLlm(content: string, parsed?: unknown): Record<string, unknown> {
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>;
+  }
+
+  const text = content.trim();
+  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  const candidate = fenceMatch ? fenceMatch[1].trim() : text;
+  const first = candidate.indexOf("{");
+  const last = candidate.lastIndexOf("}");
+  const jsonStr = first !== -1 && last > first ? candidate.slice(first, last + 1) : candidate;
+  try {
+    const output = JSON.parse(jsonStr) as unknown;
+    if (output && typeof output === "object" && !Array.isArray(output)) {
+      return output as Record<string, unknown>;
+    }
+  } catch {
+    // fall through
+  }
+  throw new Error("Model did not return valid JSON");
+}
+
+export async function runFreeformAnalysis(intake: DecisionIntake, provider: LLMProvider): Promise<FreeformResult> {
   const systemPrompt = `You are an expert decision analyst. Produce a structured analysis of the decision described below.
 
 Here is a suggested starting structure — but you are NOT required to use it:
@@ -74,37 +97,25 @@ ${intake.unknowns ? `\n**What I don't know:** ${intake.unknowns}` : ""}${posture
 
 Analyze this decision. Respond with a single raw JSON object only — no text before or after it.`;
 
-  const response = await anthropic.run(
+  const client = getClient(provider);
+  const options =
+    provider === "anthropic"
+      ? { temperature: 0.7, maxTokens: 4096 }
+      : { temperature: 0.7, maxTokens: 4096, preferJsonObject: true as const };
+
+  const response = await client.run(
     [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    { temperature: 0.7, maxTokens: 4096 }
+    options
   );
 
-  let output: Record<string, unknown>;
-
-  if (response.parsed && typeof response.parsed === "object" && !Array.isArray(response.parsed)) {
-    output = response.parsed as Record<string, unknown>;
-  } else {
-    const text = response.content.trim();
-    // Strip code fences if present
-    const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-    const candidate = fenceMatch ? fenceMatch[1].trim() : text;
-    // Find outermost { … } in case there's any leading/trailing prose
-    const first = candidate.indexOf("{");
-    const last = candidate.lastIndexOf("}");
-    const jsonStr = first !== -1 && last > first ? candidate.slice(first, last + 1) : candidate;
-    try {
-      output = JSON.parse(jsonStr) as Record<string, unknown>;
-    } catch {
-      throw new Error("Model did not return valid JSON");
-    }
-  }
+  const output = parseFreeformJsonFromLlm(response.content, response.parsed);
 
   return {
     output,
-    model: response.meta?.model ?? "claude-sonnet-4-6",
+    model: response.meta?.model ?? (provider === "openai" ? "gpt-4o" : provider === "gemini" ? "gemini-2.5-flash" : "claude"),
     generated_at: new Date().toISOString(),
     intake,
   };

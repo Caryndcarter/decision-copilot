@@ -23,6 +23,13 @@ const FREEFORM_STEPS = [
   "Almost there…",
 ];
 
+const FREEFORM_STEPS_ALL = [
+  "Running all three providers…",
+  "Each model is choosing its own JSON shape…",
+  "Structuring analyses…",
+  "Almost there…",
+];
+
 const SUBMITTING_STEPS_ALL = [
   "Running all three providers simultaneously…",
   "Analyzing risks across providers…",
@@ -209,11 +216,12 @@ export default function IntakePage() {
 
   useEffect(() => {
     if (!freeformSubmitting) return;
+    const steps = llmProvider === "all" ? FREEFORM_STEPS_ALL : FREEFORM_STEPS;
     const interval = setInterval(() => {
-      setFreeformStep((prev) => (prev + 1) % FREEFORM_STEPS.length);
+      setFreeformStep((prev) => (prev + 1) % steps.length);
     }, 3000);
     return () => clearInterval(interval);
-  }, [freeformSubmitting]);
+  }, [freeformSubmitting, llmProvider]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -302,15 +310,79 @@ export default function IntakePage() {
       const res = await fetch("/api/decision/run/freeform", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intake }),
+        body: JSON.stringify({ intake, llm_provider: llmProvider }),
       });
-      const data = await res.json() as { error?: string; run_id?: string; decision_id?: string };
+      const data = await res.json() as
+        | {
+            error?: string;
+            runs?: Array<{
+              run_id: string;
+              decision_id: string;
+              intake: (typeof intake) & { decision_id: string };
+              freeform_output?: Record<string, unknown>;
+              freeform_model?: string;
+              freeform_generated_at?: string;
+              llm_provider?: string;
+            }>;
+            primary_run_id?: string;
+            decision_id?: string;
+          }
+        | {
+            error?: string;
+            run_id?: string;
+            decision_id?: string;
+            output?: Record<string, unknown>;
+            model?: string;
+            generated_at?: string;
+            intake?: typeof intake & { decision_id: string };
+            llm_provider?: string;
+          };
       if (!res.ok) {
         setError(data.error || `Request failed (${res.status})`);
         return;
       }
-      sessionStorage.setItem("freeformResult", JSON.stringify(data));
-      router.push(data.decision_id ? `/runs?new=${data.decision_id}` : "/runs");
+
+      if ("runs" in data && Array.isArray(data.runs) && data.runs.length > 0 && data.decision_id) {
+        const primary =
+          data.primary_run_id != null
+            ? data.runs.find((r) => r.run_id === data.primary_run_id) ?? data.runs[0]
+            : data.runs[0];
+        if (primary?.freeform_output && primary.intake) {
+          sessionStorage.setItem(
+            "freeformResult",
+            JSON.stringify({
+              output: primary.freeform_output,
+              intake: primary.intake,
+              model: primary.freeform_model,
+              generated_at: primary.freeform_generated_at,
+              llm_provider: primary.llm_provider,
+              run_id: primary.run_id,
+              decision_id: primary.decision_id,
+            })
+          );
+        }
+        router.push(`/runs?new=${data.decision_id}`);
+        return;
+      }
+
+      if ("run_id" in data && data.run_id && data.output && data.intake) {
+        sessionStorage.setItem(
+          "freeformResult",
+          JSON.stringify({
+            output: data.output,
+            intake: data.intake,
+            model: data.model,
+            generated_at: data.generated_at,
+            llm_provider: data.llm_provider,
+            run_id: data.run_id,
+            decision_id: data.decision_id,
+          })
+        );
+        router.push(data.decision_id ? `/runs?new=${data.decision_id}` : "/runs");
+        return;
+      }
+
+      setError("Server returned an unexpected response. Please try again.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -492,8 +564,14 @@ export default function IntakePage() {
 
           {freeformSubmitting && (
             <div className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800">
-              <p className="font-medium">{FREEFORM_STEPS[freeformStep]}</p>
-              <p className="mt-1 text-violet-600">Claude is choosing its own structure — this usually takes 5–15 seconds.</p>
+              <p className="font-medium">
+                {(llmProvider === "all" ? FREEFORM_STEPS_ALL : FREEFORM_STEPS)[freeformStep]}
+              </p>
+              <p className="mt-1 text-violet-600">
+                {llmProvider === "all"
+                  ? "OpenAI, Anthropic, and Gemini each pick their own JSON structure — this may take 20–45 seconds."
+                  : "The model chooses its own structure — this usually takes 5–20 seconds."}
+              </p>
             </div>
           )}
 
@@ -527,7 +605,7 @@ export default function IntakePage() {
                   {FREEFORM_STEPS[freeformStep]}
                 </>
               ) : (
-                "Try free-form schema (experimental) →"
+                "Free-form analysis (model-chosen schema) →"
               )}
             </button>
           </div>

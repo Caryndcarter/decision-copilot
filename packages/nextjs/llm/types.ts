@@ -32,6 +32,11 @@ export interface LLMRequestOptions {
    * Ignored when `schema` is set (structured output path).
    */
   enableWebSearch?: boolean;
+  /**
+   * When true and `schema` is not set, bias the provider toward returning a single JSON object
+   * (OpenAI `json_object`, Gemini JSON MIME type). Prompt must still ask for JSON.
+   */
+  preferJsonObject?: boolean;
 }
 
 export interface LLMResponse {

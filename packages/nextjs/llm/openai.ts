@@ -67,6 +67,8 @@ export async function run(
         schema: options.schema,
       },
     };
+  } else if (options.preferJsonObject) {
+    requestBody.response_format = { type: "json_object" };
   }
 
   const response = await fetch(OPENAI_API_URL, {
@@ -93,11 +95,11 @@ export async function run(
   const content = typeof msg?.content === "string" ? msg.content : "";
 
   let parsed: unknown;
-  if (options.schema) {
+  if (options.schema || options.preferJsonObject) {
     try {
       parsed = JSON.parse(content);
     } catch {
-      // Content wasn't valid JSON despite schema request
+      // Content wasn't valid JSON despite schema / json_object request
     }
   }
 

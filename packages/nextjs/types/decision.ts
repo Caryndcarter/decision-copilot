@@ -343,4 +343,8 @@ export interface DecisionRunResult {
   user_id?: string;
   /** Free-form analysis output (model-chosen schema). Set when this run was created via the freeform endpoint. */
   freeform_output?: Record<string, unknown>;
+  /** Model id used for the freeform analysis (when `freeform_output` is set). */
+  freeform_model?: string;
+  /** ISO timestamp when freeform analysis was generated. */
+  freeform_generated_at?: string;
 }

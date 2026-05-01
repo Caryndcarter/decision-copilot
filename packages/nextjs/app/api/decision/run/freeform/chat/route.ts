@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { anthropic } from "@/llm/anthropic";
+import { getClient } from "@/llm";
+import type { LLMProvider } from "@/llm/types";
 import { getRun } from "@/lib/db/runs";
-import type { DecisionIntake } from "@/types/decision";
+import type { DecisionIntake, LLMProviderName } from "@/types/decision";
 
 export const maxDuration = 60;
 
@@ -12,12 +13,14 @@ interface ChatMessage {
 }
 
 interface FreeformChatRequest {
-  run_id: string;
+  run_id?: string;
   messages: ChatMessage[];
   newMessage: string;
   // Legacy fallback fields (used when run_id is absent)
   output?: Record<string, unknown>;
   intake?: DecisionIntake;
+  /** Legacy: which provider to use when `run_id` is absent (e.g. session-only result). */
+  llm_provider?: LLMProviderName;
 }
 
 function buildSystemPrompt(intake: DecisionIntake, output: Record<string, unknown>): string {
@@ -47,7 +50,8 @@ export async function POST(request: NextRequest) {
     }
 
     const body = (await request.json()) as FreeformChatRequest;
-    const { run_id, messages, newMessage, output: bodyOutput, intake: bodyIntake } = body;
+    const { run_id, messages, newMessage, output: bodyOutput, intake: bodyIntake, llm_provider: bodyLlmProvider } =
+      body;
 
     if (!newMessage?.trim()) {
       return NextResponse.json({ error: "newMessage is required" }, { status: 400 });
@@ -56,11 +60,14 @@ export async function POST(request: NextRequest) {
     let output: Record<string, unknown>;
     let intake: DecisionIntake;
 
+    let runForProvider: { llm_provider?: string } | null = null;
+
     if (run_id) {
       const run = await getRun(run_id);
       if (!run) {
         return NextResponse.json({ error: "Run not found" }, { status: 404 });
       }
+      runForProvider = run;
       if (!run.freeform_output) {
         return NextResponse.json({ error: "Run has no freeform output" }, { status: 400 });
       }
@@ -85,7 +92,12 @@ export async function POST(request: NextRequest) {
       content: m.content,
     }));
 
-    const response = await anthropic.run(
+    const rawProvider = runForProvider?.llm_provider ?? bodyLlmProvider ?? "anthropic";
+    const provider: LLMProvider = ["openai", "anthropic", "gemini"].includes(rawProvider)
+      ? (rawProvider as LLMProvider)
+      : "anthropic";
+
+    const response = await getClient(provider).run(
       [
         { role: "system", content: systemPrompt },
         ...history,

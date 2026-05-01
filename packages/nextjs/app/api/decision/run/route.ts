@@ -23,6 +23,7 @@ import { runPeopleLens } from "@/lenses/people";
 import { runBriefSynthesis, type BriefSynthesisPromptOptions } from "@/lenses/brief";
 import { BRIEF_PROFILE_IS_DELETE } from "@/lib/brief-profile";
 import { runDecisionTitle } from "@/lenses/decision-title";
+import { runFreeformAnalysis } from "@/lenses/freeform";
 import { getRun, getRunsByDecisionId, insertRun, replaceRun, deleteRun } from "@/lib/db/runs";
 
 // ============================================
@@ -71,6 +72,15 @@ interface RerunPostureRequest {
   llm_provider?: LLMProviderName | "all";
 }
 
+/** New freeform-only sibling run(s): same decision, fresh model-chosen JSON for the selected posture. */
+interface RerunFreeformRequest {
+  type: "rerun_freeform";
+  run_id: string;
+  posture: Posture;
+  leaning_direction?: string;
+  llm_provider?: LLMProviderName | "all";
+}
+
 interface RerunProviderRequest {
   type: "rerun_provider";
   run_id: string;
@@ -102,6 +112,7 @@ type RunRequest =
   | UpdateLensOutputsRequest
   | UpdateBriefRequest
   | RerunPostureRequest
+  | RerunFreeformRequest
   | RerunProviderRequest
   | DeleteVariantRequest
   | DeleteRunRequest;
@@ -324,6 +335,8 @@ export async function POST(request: NextRequest) {
       return handleUpdateBrief(body);
     } else if (body.type === "rerun_posture") {
       return handleRerunPosture(body);
+    } else if (body.type === "rerun_freeform") {
+      return handleRerunFreeform(body);
     } else if (body.type === "rerun_provider") {
       return handleRerunProvider(body);
     } else if (body.type === "delete_variant") {
@@ -334,7 +347,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', 'delete_variant', or 'delete_run'",
+            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_freeform', 'rerun_provider', 'delete_variant', or 'delete_run'",
         },
         { status: 400 }
       );
@@ -772,6 +785,79 @@ async function buildRerunPostureRun(
 
   await insertRun(result);
   return result;
+}
+
+async function buildFreeformSiblingRun(
+  sourceRun: DecisionRunResult,
+  newIntake: DecisionIntake,
+  provider: LLMProviderName
+): Promise<DecisionRunResult> {
+  const freeform = await runFreeformAnalysis(newIntake, provider);
+  const newRunId = randomUUID();
+  const result: DecisionRunResult = {
+    decision_id: sourceRun.decision_id,
+    run_id: newRunId,
+    status: "complete",
+    intake: newIntake,
+    clarification_questions: [],
+    clarification_needed: false,
+    clarifications: [],
+    lens_outputs: [],
+    llm_provider: provider,
+    freeform_output: freeform.output,
+    freeform_model: freeform.model,
+    freeform_generated_at: freeform.generated_at,
+    ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
+    ...(sourceRun.user_id ? { user_id: sourceRun.user_id } : {}),
+  };
+  await insertRun(result);
+  return result;
+}
+
+async function handleRerunFreeform(req: RerunFreeformRequest): Promise<NextResponse> {
+  if (!req.run_id?.trim()) {
+    return NextResponse.json({ error: "run_id is required" }, { status: 400 });
+  }
+  if (!isValidPosture(req.posture)) {
+    return NextResponse.json(
+      { error: "posture must be one of: explore, pressure_test, surface_risks, generate_alternatives" },
+      { status: 400 }
+    );
+  }
+  if (req.posture === "pressure_test" && !req.leaning_direction?.trim()) {
+    return NextResponse.json({ error: "leaning_direction is required when posture is pressure_test" }, { status: 400 });
+  }
+
+  const sourceRun = await getRun(req.run_id.trim());
+  if (!sourceRun) {
+    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  }
+  if (!sourceRun.freeform_output) {
+    return NextResponse.json({ error: "This run is not a freeform analysis" }, { status: 400 });
+  }
+
+  const newIntake: DecisionIntake = {
+    ...sourceRun.intake,
+    posture: req.posture,
+    ...(req.posture === "pressure_test" && { leaning_direction: req.leaning_direction!.trim() }),
+    ...(req.posture !== "pressure_test" && { leaning_direction: undefined }),
+  } as DecisionIntake;
+
+  if (req.llm_provider === "all") {
+    const providers: LLMProviderName[] = ["openai", "anthropic", "gemini"];
+    const runs = await Promise.all(providers.map((p) => buildFreeformSiblingRun(sourceRun, newIntake, p)));
+    return NextResponse.json({ runs, primary_run_id: runs[0]!.run_id, decision_id: sourceRun.decision_id });
+  }
+
+  const validSingle: LLMProviderName[] = ["openai", "anthropic", "gemini"];
+  const requested = req.llm_provider;
+  const provider: LLMProviderName =
+    requested && validSingle.includes(requested as LLMProviderName)
+      ? (requested as LLMProviderName)
+      : (sourceRun.llm_provider ?? "anthropic");
+
+  const result = await buildFreeformSiblingRun(sourceRun, newIntake, provider);
+  return NextResponse.json(result);
 }
 
 async function handleRerunPosture(req: RerunPostureRequest): Promise<NextResponse> {
