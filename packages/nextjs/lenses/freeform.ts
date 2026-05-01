@@ -79,7 +79,13 @@ Analyze this decision. Return your analysis as a JSON object — using whatever 
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    { temperature: 0.7, maxTokens: 4096 }
+    {
+      temperature: 0.7,
+      maxTokens: 4096,
+      // Permissive schema forces Anthropic's reliable tool-based output
+      // without constraining what keys/values the model can return.
+      schema: { type: "object", additionalProperties: true },
+    }
   );
 
   let output: Record<string, unknown>;
