@@ -157,6 +157,7 @@ export default function IntakePage() {
   const [demoScenarioId, setDemoScenarioId] = useState<DemoScenarioId | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittingStep, setSubmittingStep] = useState(0);
+  const [freeformSubmitting, setFreeformSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const showLeaningDirection = posture === "pressure_test";
@@ -262,6 +263,41 @@ export default function IntakePage() {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleFreeformSubmit() {
+    if (!situation.trim() || !constraints.trim()) {
+      setError("Situation and constraints are required.");
+      return;
+    }
+    setError(null);
+    setFreeformSubmitting(true);
+    try {
+      const intake = {
+        situation: situation.trim(),
+        constraints: constraints.trim(),
+        posture,
+        ...(showLeaningDirection && leaningDirection.trim() ? { leaning_direction: leaningDirection.trim() } : {}),
+        ...(knownsAssumptions.trim() ? { knowns_assumptions: knownsAssumptions.trim() } : {}),
+        ...(unknowns.trim() ? { unknowns: unknowns.trim() } : {}),
+      };
+      const res = await fetch("/api/decision/run/freeform", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intake }),
+      });
+      const data = await res.json() as { error?: string };
+      if (!res.ok) {
+        setError(data.error || `Request failed (${res.status})`);
+        return;
+      }
+      sessionStorage.setItem("freeformResult", JSON.stringify(data));
+      router.push("/run/freeform");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setFreeformSubmitting(false);
     }
   }
 
@@ -437,10 +473,10 @@ export default function IntakePage() {
             </div>
           )}
 
-          <div className="pt-2">
+          <div className="pt-2 space-y-2">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || freeformSubmitting}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {submitting ? (
@@ -453,6 +489,21 @@ export default function IntakePage() {
                 </>
               ) : (
                 "Submit"
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleFreeformSubmit}
+              disabled={submitting || freeformSubmitting}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm font-medium text-violet-700 hover:bg-violet-100 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {freeformSubmitting ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" aria-hidden />
+                  Claude is choosing its own schema…
+                </>
+              ) : (
+                "Try free-form schema (experimental) →"
               )}
             </button>
           </div>
