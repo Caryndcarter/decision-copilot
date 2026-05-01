@@ -53,8 +53,8 @@ Feel free to reorganize completely if a different structure better fits this spe
 - Use different field names that are more descriptive
 - Nest information differently
 
-The only requirements:
-1. Return valid JSON — a single top-level object
+Requirements:
+1. Output ONLY the raw JSON object — no explanation, no prose, no markdown code fences before or after
 2. Be specific and actionable — no generic advice
 3. Ground every point in the exact situation described
 4. Plain text only in all string values — no markdown (**bold**, *italics*, headings, etc.)`;
@@ -72,20 +72,14 @@ ${intake.unknowns ? `\n**What I don't know:** ${intake.unknowns}` : ""}${posture
 
 **Analysis posture:** ${intake.posture.replace(/_/g, " ")}
 
-Analyze this decision. Return your analysis as a JSON object — using whatever structure you think best serves this specific situation.`;
+Analyze this decision. Respond with a single raw JSON object only — no text before or after it.`;
 
   const response = await anthropic.run(
     [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    {
-      temperature: 0.7,
-      maxTokens: 4096,
-      // Permissive schema forces Anthropic's reliable tool-based output
-      // without constraining what keys/values the model can return.
-      schema: { type: "object", additionalProperties: true },
-    }
+    { temperature: 0.7, maxTokens: 4096 }
   );
 
   let output: Record<string, unknown>;
@@ -94,8 +88,13 @@ Analyze this decision. Return your analysis as a JSON object — using whatever 
     output = response.parsed as Record<string, unknown>;
   } else {
     const text = response.content.trim();
-    const jsonMatch = text.match(/```json\s*([\s\S]*?)\s*```/) ?? text.match(/```\s*([\s\S]*?)\s*```/);
-    const jsonStr = jsonMatch ? jsonMatch[1] : text;
+    // Strip code fences if present
+    const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    const candidate = fenceMatch ? fenceMatch[1].trim() : text;
+    // Find outermost { … } in case there's any leading/trailing prose
+    const first = candidate.indexOf("{");
+    const last = candidate.lastIndexOf("}");
+    const jsonStr = first !== -1 && last > first ? candidate.slice(first, last + 1) : candidate;
     try {
       output = JSON.parse(jsonStr) as Record<string, unknown>;
     } catch {
