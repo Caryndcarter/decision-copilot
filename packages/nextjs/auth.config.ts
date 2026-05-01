@@ -1,6 +1,12 @@
 import type { NextAuthConfig } from "next-auth";
 
 export const authConfig: NextAuthConfig = {
+  cookies: {
+    sessionToken: {
+      name: `next-auth.session-token.${process.env.PORT || "3001"}`,
+      options: { httpOnly: true, sameSite: "lax", path: "/", secure: false },
+    },
+  },
   pages: {
     signIn: "/auth/signin",
   },
