@@ -487,12 +487,6 @@ function FreeformContent() {
           </Link>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
-              href="/runs"
-              className="inline-flex items-center rounded-lg border border-zinc-600 px-3 py-1.5 text-sm font-medium text-zinc-100 hover:bg-zinc-800 transition-colors"
-            >
-              My decisions
-            </Link>
-            <Link
               href="/intake"
               className="inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors"
             >

@@ -9,6 +9,7 @@
 
 import "server-only";
 import { getClient } from "@/llm";
+import { extractFirstBalancedJsonObject } from "@/lib/extract-json-object";
 import type { LLMProvider } from "@/llm/types";
 import type { DecisionIntake } from "@/types/decision";
 
@@ -47,18 +48,31 @@ export function parseFreeformJsonFromLlm(content: string, parsed?: unknown): Rec
   }
 
   const text = content.trim();
-  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  const candidate = fenceMatch ? fenceMatch[1].trim() : text;
-  const first = candidate.indexOf("{");
-  const last = candidate.lastIndexOf("}");
-  const jsonStr = first !== -1 && last > first ? candidate.slice(first, last + 1) : candidate;
-  try {
-    const output = JSON.parse(jsonStr) as unknown;
-    if (output && typeof output === "object" && !Array.isArray(output)) {
-      return output as Record<string, unknown>;
+  const chunks: string[] = [];
+  for (const m of text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
+    const inner = m[1]?.trim();
+    if (inner) chunks.push(inner);
+  }
+  chunks.push(text);
+
+  for (const chunk of chunks) {
+    const balanced = extractFirstBalancedJsonObject(chunk);
+    const attempts = balanced ? [balanced] : [];
+    const first = chunk.indexOf("{");
+    const last = chunk.lastIndexOf("}");
+    if (first !== -1 && last > first) {
+      attempts.push(chunk.slice(first, last + 1));
     }
-  } catch {
-    // fall through
+    for (const jsonStr of attempts) {
+      try {
+        const output = JSON.parse(jsonStr) as unknown;
+        if (output && typeof output === "object" && !Array.isArray(output)) {
+          return output as Record<string, unknown>;
+        }
+      } catch {
+        // try next
+      }
+    }
   }
   throw new Error("Model did not return valid JSON");
 }
@@ -101,7 +115,9 @@ Analyze this decision. Respond with a single raw JSON object only — no text be
   const options =
     provider === "anthropic"
       ? { temperature: 0.7, maxTokens: 4096 }
-      : { temperature: 0.7, maxTokens: 4096, preferJsonObject: true as const };
+      : provider === "gemini"
+        ? { temperature: 0.45, maxTokens: 8192, preferJsonObject: true as const }
+        : { temperature: 0.7, maxTokens: 4096, preferJsonObject: true as const };
 
   const response = await client.run(
     [

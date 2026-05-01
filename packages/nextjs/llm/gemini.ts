@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { extractFirstBalancedJsonObject } from "@/lib/extract-json-object";
 import type {
   LLMClient,
   LLMMessage,
@@ -100,10 +101,11 @@ export async function run(
   const { systemInstruction, contents } = normalizeMessages(prompt);
 
   // Gemini is more verbose than other providers; use a higher floor for structured output
-  // to avoid MAX_TOKENS truncation mid-JSON.
-  const maxOutputTokens = options.schema
-    ? Math.max(options.maxTokens ?? DEFAULT_MAX_TOKENS, 8192)
-    : (options.maxTokens ?? DEFAULT_MAX_TOKENS);
+  // to avoid MAX_TOKENS truncation mid-JSON. Same for preferJsonObject (e.g. freeform).
+  const maxOutputTokens =
+    options.schema || options.preferJsonObject
+      ? Math.max(options.maxTokens ?? DEFAULT_MAX_TOKENS, 8192)
+      : (options.maxTokens ?? DEFAULT_MAX_TOKENS);
 
   const generationConfig: Record<string, unknown> = {
     maxOutputTokens,
@@ -196,12 +198,16 @@ export async function run(
   let parsed: unknown;
   if (options.schema || options.preferJsonObject) {
     let jsonStr = content.trim();
-    // Strip markdown code fences (Gemini sometimes wraps JSON in ```json ... ```)
-    const fenceMatch = jsonStr.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+    // Strip markdown code fences (may appear anywhere; not always whole-response wrap)
+    const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (fenceMatch) {
       jsonStr = fenceMatch[1].trim();
     }
-    const obj = safeJsonParse(jsonStr);
+    let obj = safeJsonParse(jsonStr);
+    if (!obj && jsonStr.includes("{")) {
+      const balanced = extractFirstBalancedJsonObject(jsonStr);
+      if (balanced) obj = safeJsonParse(balanced);
+    }
     if (obj && typeof obj === "object" && !Array.isArray(obj)) {
       parsed = obj;
     }
