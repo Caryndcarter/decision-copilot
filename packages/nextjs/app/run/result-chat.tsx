@@ -7,7 +7,13 @@ import {
   useImperativeHandle,
   forwardRef,
 } from "react";
-import type { LensQuestion, DecisionBrief, ProviderSynthesis, ResearchCompletion } from "@/types/decision";
+import type {
+  DecisionBrief,
+  DecisionRunResult,
+  LensQuestion,
+  ProviderSynthesis,
+  ResearchCompletion,
+} from "@/types/decision";
 import type { ClarificationAnswersMap } from "./clarification-form";
 import { ResearchMarkdown } from "./research-markdown";
 import { parseFormatSuggestion, variantSuggestionChipLine } from "@/lib/suggest-format-tag";
@@ -87,6 +93,13 @@ export interface ResultChatProps {
   variantId?: string;
   decisionBrief?: DecisionBrief;
   getBriefForChat?: () => DecisionBrief | null | undefined;
+  /** After Send: structured reply updated the stored brief on the server (base run or variant). */
+  onBriefPersistedFromChat?: (patch: {
+    decision_brief?: DecisionBrief;
+    patched_variant?: { variant_id: string; decision_brief: DecisionBrief };
+  }) => void;
+  /** After user clicks Revert on an in-place brief overwrite (full run from update_brief). */
+  onRevertBriefFromChat?: (run: DecisionRunResult) => void;
   /** Omit the inner "Chat" title strip (parent already provides section chrome). */
   hideHeader?: boolean;
 }
@@ -110,6 +123,8 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     variantId,
     decisionBrief,
     getBriefForChat,
+    onBriefPersistedFromChat,
+    onRevertBriefFromChat,
     hideHeader = false,
   },
   ref
@@ -124,6 +139,11 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [acceptedSuggestions, setAcceptedSuggestions] = useState<Set<string>>(() => new Set());
+  const [briefOverwritePrompt, setBriefOverwritePrompt] = useState<{
+    snapshotBefore: DecisionBrief;
+    variantId?: string;
+  } | null>(null);
+  const [revertBriefLoading, setRevertBriefLoading] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -133,6 +153,10 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
       inputRef.current?.focus();
     },
   }));
+
+  useEffect(() => {
+    setBriefOverwritePrompt(null);
+  }, [runId]);
 
   useEffect(() => {
     setAcceptedSuggestions(new Set());
@@ -231,6 +255,35 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
         onResearchCompletionsUpdated?.(data.research_completions as ResearchCompletion[]);
       }
 
+      if (data.brief_updated && onBriefPersistedFromChat) {
+        const patch: {
+          decision_brief?: DecisionBrief;
+          patched_variant?: { variant_id: string; decision_brief: DecisionBrief };
+        } = {};
+        if (data.decision_brief && typeof data.decision_brief === "object") {
+          patch.decision_brief = data.decision_brief as DecisionBrief;
+        }
+        const pv = data.patched_variant as { variant_id?: string; decision_brief?: DecisionBrief } | undefined;
+        if (pv?.variant_id && pv.decision_brief && typeof pv.decision_brief === "object") {
+          patch.patched_variant = { variant_id: pv.variant_id, decision_brief: pv.decision_brief };
+        }
+        if (patch.decision_brief || patch.patched_variant) {
+          onBriefPersistedFromChat(patch);
+        }
+      }
+
+      if (
+        data.brief_updated &&
+        data.brief_snapshot_before &&
+        typeof data.brief_snapshot_before === "object"
+      ) {
+        const pv = data.patched_variant as { variant_id?: string } | undefined;
+        setBriefOverwritePrompt({
+          snapshotBefore: data.brief_snapshot_before as DecisionBrief,
+          ...(pv?.variant_id ? { variantId: pv.variant_id } : {}),
+        });
+      }
+
       const assistantMsg: ChatMessage = { role: "assistant", content: data.content };
       if (typeof data.research_completion_id === "string" && data.research_completion_id.trim()) {
         assistantMsg.research_completion_id = data.research_completion_id.trim();
@@ -249,6 +302,35 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
     void handleSend(false);
   }
 
+  async function revertBriefOverwrite() {
+    if (!briefOverwritePrompt || !onRevertBriefFromChat) return;
+    setRevertBriefLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/decision/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "update_brief",
+          run_id: runId,
+          decision_brief: briefOverwritePrompt.snapshotBefore,
+          ...(briefOverwritePrompt.variantId ? { variant_id: briefOverwritePrompt.variantId } : {}),
+        }),
+      });
+      const run = (await res.json()) as DecisionRunResult & { error?: string };
+      if (!res.ok) {
+        setError(typeof run.error === "string" ? run.error : "Could not revert brief");
+        return;
+      }
+      onRevertBriefFromChat(run);
+      setBriefOverwritePrompt(null);
+    } catch {
+      setError("Could not revert brief");
+    } finally {
+      setRevertBriefLoading(false);
+    }
+  }
+
   return (
     <div className={`rounded-lg border border-zinc-200 bg-white shadow-sm overflow-hidden ${className}`}>
       {!hideHeader ? (
@@ -256,9 +338,11 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
           <h2 className="text-sm font-semibold text-zinc-800">Chat</h2>
           <p className="mt-1 text-xs leading-snug text-zinc-500">
             <span className="font-medium text-zinc-700">Send</span> — Q&amp;A on this run.{" "}
-            <span className="font-medium text-zinc-700">Research</span> — longer investigative reply (suggested
-            lookups, structured sections); full text is saved under Research output. Research turns may use your
-            provider&apos;s live web search when available.
+            <span className="font-medium text-zinc-700">Research</span> — longer investigative reply (suggested lookups,
+            structured sections); full text is saved under Research output. Research turns may use your provider&apos;s
+            live web search when available. On normal Send, small brief edits save in place; you&apos;ll get a chance to
+            revert if the model overwrites existing wording. The Create variant chip is for large new sections (timeline,
+            RACI), not routine bullet edits.
           </p>
         </div>
       ) : null}
@@ -426,6 +510,38 @@ export const ResultChat = forwardRef<ResultChatHandle, ResultChatProps>(function
           </div>
         )}
       </div>
+
+      {briefOverwritePrompt ? (
+        <div
+          className="border-t border-amber-200 bg-amber-50 px-4 py-3"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="text-sm font-medium text-amber-950">Brief was overwritten</p>
+          <p className="mt-1 text-xs leading-snug text-amber-900/90">
+            The model saved changes that replace existing brief text. Keep them, or revert to the version from before this
+            reply.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={revertBriefLoading}
+              onClick={() => setBriefOverwritePrompt(null)}
+              className="rounded-md bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-50"
+            >
+              Keep changes
+            </button>
+            <button
+              type="button"
+              disabled={revertBriefLoading || !onRevertBriefFromChat}
+              onClick={() => void revertBriefOverwrite()}
+              className="rounded-md border border-amber-700 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {revertBriefLoading ? "Reverting…" : "Revert"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <form onSubmit={handleSubmit} className="border-t border-zinc-200 p-4">
         {error && <p className="mb-2 text-sm text-red-600">{error}</p>}

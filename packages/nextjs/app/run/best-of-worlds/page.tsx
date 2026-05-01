@@ -398,8 +398,8 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                     Choose Anthropic, OpenAI, or Gemini below. Each model sees the Unified Brief (including your latest
                     edits) and the same merged inputs used to build it. The brief itself is always Anthropic-authored;
                     other models are prompted to discuss that artifact honestly. Ask clearly to append or replace next
-                    steps, key considerations, or other fields—the model can save those changes to the stored brief.
-                    Chat is saved per model on this decision.
+                    steps, or other fields—the model can overwrite existing wording; use Keep or Revert under the chat
+                    when that happens. Chat is saved per model on this decision.
                   </p>
                 </div>
                 <UnifiedBriefChat
@@ -411,25 +411,31 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                   unifiedBriefChatMessagesLegacy={persistRun?.unified_brief_chat_messages}
                   showChromeHeader={false}
                   className="mt-0 flex min-h-0 flex-1 flex-col rounded-none border-0 shadow-none"
-                  onMessagesUpdated={(patch) => {
-                    setPersistRun((p) => {
-                      if (!p) return p;
-                      const next: typeof p = { ...p };
-                      if (patch.unified_brief_chat_by_provider !== undefined) {
-                        next.unified_brief_chat_by_provider = patch.unified_brief_chat_by_provider;
-                      }
-                      if (patch.unified_brief_chat_messages !== undefined) {
-                        next.unified_brief_chat_messages = patch.unified_brief_chat_messages;
-                      }
-                      if (patch.decision_brief_best_of_worlds !== undefined) {
-                        next.decision_brief_best_of_worlds = patch.decision_brief_best_of_worlds;
-                      }
+                    onMessagesUpdated={(patch) => {
+                      setPersistRun((p) => {
+                        if (!p) return p;
+                        const next: typeof p = { ...p };
+                        if (patch.unified_brief_chat_by_provider !== undefined) {
+                          next.unified_brief_chat_by_provider = patch.unified_brief_chat_by_provider;
+                        }
+                        if (patch.unified_brief_chat_messages !== undefined) {
+                          next.unified_brief_chat_messages = patch.unified_brief_chat_messages;
+                        }
+                        if (patch.decision_brief_best_of_worlds !== undefined) {
+                          next.decision_brief_best_of_worlds = patch.decision_brief_best_of_worlds;
+                        }
+                        if (typeof window !== "undefined") {
+                          sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
+                        }
+                        return next;
+                      });
+                    }}
+                    onUnifiedBriefRevertComplete={(run) => {
+                      setPersistRun(run);
                       if (typeof window !== "undefined") {
-                        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
+                        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(run));
                       }
-                      return next;
-                    });
-                  }}
+                    }}
                 />
               </div>
             </aside>

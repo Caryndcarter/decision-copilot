@@ -4,6 +4,7 @@ import { getRun, getRunsByDecisionId, replaceRun } from "@/lib/db/runs";
 import { buildSiblingRunsContextAppendix } from "@/lib/sibling-runs-chat-context";
 import { runPostureLabel, runProviderLabel } from "@/lib/run-display-name";
 import { looksLikeFreeFormResearchRequest, researchLabelFromUserMessage } from "@/lib/chat-research-intent";
+import { stripSuggestFormatTags } from "@/lib/suggest-format-tag";
 import {
   clampResearchSections,
   deriveSummaryFromText,
@@ -13,6 +14,11 @@ import {
   splitResearchStructuredResponse,
   summarizeForResearchChat,
 } from "@/lib/research-structured-response";
+import {
+  UNIFIED_BRIEF_CHAT_RESPONSE_SCHEMA,
+  applyUnifiedBriefStructuredToBrief,
+  parseUnifiedBriefChatStructured,
+} from "@/lib/unified-brief-chat-structured";
 import { getClient } from "@/llm";
 import type {
   DecisionRunResult,
@@ -273,11 +279,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         run.status === "complete" || run.status === "pending_brief"
           ? `
 
-When the user asks to add a section, view, or format change (e.g. timeline, cost breakdown, milestones, comparison table):
-1. First describe in 1–3 sentences what you would add and why it would help (e.g. "I'll add a timeline section that shows key milestones and target dates so you can see the sequence of steps." or "A cost breakdown by phase would clarify where the main spend falls."). Put the full explanation only in this prose—not inside the tag.
+**In-place edits (structured JSON — no variant):** Adding/removing/rephrasing bullets in **Key considerations** or **Next steps**, tweaking **Summary** / **Recommendation** / **Title**, reordering list items, or fixing wording in **custom_sections** — always use the persist fields below. These update the brief **in place**. Do **not** emit **[SUGGEST_FORMAT]** for these.
+
+**Variant suggestion ([SUGGEST_FORMAT]) — bigger scope only:** Use the tag only when proposing a **whole new section or artifact** that is **not** just editing existing bullets: e.g. a dedicated **timeline** appendix, **RACI**, **cost model**, **comparison matrix across vendors**, **risk register**, **decision log**, or another **substantial new framing**. If the change fits in an existing list or paragraph, do it in place instead.
+
+**Do not** use [SUGGEST_FORMAT] when they ask to **edit, rewrite, rephrase, shorten, delete, remove, reorder, fix, or replace** text that already exists in the standard brief fields. For those you must use **replace** / **append** in JSON—not this tag.
+
+When the user asks to add a **new** section, view, or format (timeline, cost breakdown, milestones, comparison table—not rewriting an existing bullet):
+1. First describe in 1–3 sentences what you would add and why it would help. Put the full explanation only in this prose—not inside the tag.
 2. Then on a new line include exactly: [SUGGEST_FORMAT: <short label only, about 6–12 words — e.g. "Timeline of key milestones" or "Cost breakdown by phase">]
-   The tag must be a brief title the UI can show in one line. Do not paste your whole explanation into the tag, and do not repeat the same long sentence in both the prose and the tag.
-   The line MUST end with a closing square bracket ] right after the short phrase—no trailing quotation mark, markdown, or text after the ]. Do not truncate the tag mid-bracket.
+   The tag must be a brief title the UI can show in one line. Do not paste your whole explanation into the tag. The line MUST end with ] after the short phrase.
 Do not respond with only "Good suggestion" or only the format marker. For any other questions, do not include [SUGGEST_FORMAT].`
           : `
 
@@ -334,30 +345,28 @@ Use Part 2 **only** for *extra* scannable material that is **not** already cover
 
 Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JSON inside Part 1.`;
 
-    const systemContent = researchTurn ? researchSystemPreamble + researchFormatBlock : analysisOnlySystem;
+    const RUN_CHAT_STRUCTURED_BRIEF_APPENDIX = `
 
-    const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
-      { role: "system", content: systemContent },
-      ...messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-      { role: "user", content: newMessage.trim() },
-    ];
+## Structured reply (required)
 
-    const client = getClient(run.llm_provider ?? "openai");
-    const response = await client.run(chatMessages, {
-      temperature: 0.5,
-      maxTokens: researchTurn ? (researchWebSearchEnabled ? 4096 : 2048) : 1536,
-      enableWebSearch: researchWebSearchEnabled,
-    });
+Your response must follow the enforced JSON schema. Put your user-facing answer in **message** (GitHub-flavored markdown).
 
-    const ws = response.webSearch?.sources;
-    const rawForSplit =
-      researchTurn && ws && ws.length > 0
-        ? insertWebSearchSourcesBeforeTrailer(response.content, ws)
-        : response.content;
+**Small changes = in place:** Put **[SUGGEST_FORMAT]** in **message** only for **large, new-section** ideas (see above). For bullet tweaks, list edits, and paragraph rewrites, use persist fields only — the app will update the brief directly and will **strip** any stray format tag if you persisted an edit.
 
-    const { displayContent, supplementarySections, jsonTrailerOk, title: researchTitle, summary } =
-      splitResearchStructuredResponse(rawForSplit);
-    const fullAnswerText = displayContent.trim() || rawForSplit.trim();
+## Persisting edits to this run's decision brief
+
+When the user asks to **change the stored brief**—including **rewrite / rephrase / shorten / fix one bullet**, **delete** an item, **add** steps or considerations, **replace** the whole list, or **revise** summary, recommendation, or title—you **must** set the matching structured actions (**replace** or **append**) so the app persists the change. Explaining the rewrite only in **message** without **replace**/**append** is incorrect.
+
+- **One bullet rewritten:** use **key_considerations_action** or **next_steps_action** = **replace** and set **values** to the **complete** new list (keep every other item verbatim from context; swap only the edited line).
+- **next_steps_action** / **key_considerations_action**: **none** only when they did **not** ask to change those lists. **append** = add new strings. **replace** = **values** is the **full** new list.
+- **summary_action**, **recommendation_action**, **title_action**: **replace** with full new **\*_text** when they asked to change that field.
+- **custom_sections_action**: **replace** only when they asked to change appendix sections; **none** + **custom_sections** **[]** otherwise.
+
+When they only want discussion with **no** brief change, use **none** for every action.
+`;
+
+    const chatHistory = messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+    const userTurn = { role: "user" as const, content: newMessage.trim() };
 
     let research_completions: ResearchCompletion[] = [...(run.research_completions ?? [])];
     let assistantMessage: {
@@ -365,33 +374,138 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
       content: string;
       research_completion_id?: string;
     };
+    let brief_updated = false;
+    let brief_snapshot_before: DecisionBrief | undefined;
+    let patchedDecisionBrief: DecisionBrief | undefined;
+    let patched_variant: { variant_id: string; decision_brief: DecisionBrief } | undefined;
 
-    if (researchTurn && effectiveStarter) {
-      const research_id = randomUUID();
-      const mainProse = displayContent.trim();
-      const sectionsToStore = jsonTrailerOk
-        ? clampResearchSections(supplementarySections ?? [])
-        : clampResearchSections(fallbackResearchSections(fullAnswerText));
-      const summaryLine = summary ?? (mainProse ? deriveSummaryFromText(mainProse) : undefined);
-      const entry: ResearchCompletion = {
-        research_id,
-        label: effectiveStarter.label,
-        ...(effectiveStarter.group_title?.trim() ? { group_title: effectiveStarter.group_title.trim() } : {}),
-        ...(researchTitle ? { title: researchTitle } : {}),
-        ...(summaryLine ? { summary: summaryLine } : {}),
-        completed_at: new Date().toISOString(),
-        ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),
-        ...(jsonTrailerOk && isMeaningfulResearchText(mainProse) ? { main_answer: mainProse } : {}),
-      };
-      research_completions = [...research_completions, entry];
-      const chatSummary = summarizeForResearchChat(fullAnswerText, jsonTrailerOk ? supplementarySections : null);
+    const client = getClient(run.llm_provider ?? "openai");
+
+    if (researchTurn) {
+      const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        { role: "system", content: researchSystemPreamble + researchFormatBlock },
+        ...chatHistory,
+        userTurn,
+      ];
+      const response = await client.run(chatMessages, {
+        temperature: 0.5,
+        maxTokens: researchWebSearchEnabled ? 4096 : 2048,
+        enableWebSearch: researchWebSearchEnabled,
+      });
+
+      const ws = response.webSearch?.sources;
+      const rawForSplit =
+        ws && ws.length > 0 ? insertWebSearchSourcesBeforeTrailer(response.content, ws) : response.content;
+
+      const { displayContent, supplementarySections, jsonTrailerOk, title: researchTitle, summary } =
+        splitResearchStructuredResponse(rawForSplit);
+      const fullAnswerText = displayContent.trim() || rawForSplit.trim();
+
+      if (effectiveStarter) {
+        const research_id = randomUUID();
+        const mainProse = displayContent.trim();
+        const sectionsToStore = jsonTrailerOk
+          ? clampResearchSections(supplementarySections ?? [])
+          : clampResearchSections(fallbackResearchSections(fullAnswerText));
+        const summaryLine = summary ?? (mainProse ? deriveSummaryFromText(mainProse) : undefined);
+        const entry: ResearchCompletion = {
+          research_id,
+          label: effectiveStarter.label,
+          ...(effectiveStarter.group_title?.trim() ? { group_title: effectiveStarter.group_title.trim() } : {}),
+          ...(researchTitle ? { title: researchTitle } : {}),
+          ...(summaryLine ? { summary: summaryLine } : {}),
+          completed_at: new Date().toISOString(),
+          ...(sectionsToStore.length > 0 ? { sections: sectionsToStore } : {}),
+          ...(jsonTrailerOk && isMeaningfulResearchText(mainProse) ? { main_answer: mainProse } : {}),
+        };
+        research_completions = [...research_completions, entry];
+        const chatSummary = summarizeForResearchChat(fullAnswerText, jsonTrailerOk ? supplementarySections : null);
+        assistantMessage = {
+          role: "assistant",
+          content: chatSummary,
+          research_completion_id: research_id,
+        };
+      } else {
+        assistantMessage = { role: "assistant", content: fullAnswerText };
+      }
+    } else if (contextRun.decision_brief) {
+      const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        { role: "system", content: analysisOnlySystem + RUN_CHAT_STRUCTURED_BRIEF_APPENDIX },
+        ...chatHistory,
+        userTurn,
+      ];
+      const response = await client.run(chatMessages, {
+        schema: UNIFIED_BRIEF_CHAT_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
+        temperature: 0.45,
+        maxTokens: 8192,
+      });
+
+      const baseline = contextRun.decision_brief;
+      brief_snapshot_before = JSON.parse(JSON.stringify(baseline)) as DecisionBrief;
+      const parsedCandidate =
+        response.parsed ??
+        (() => {
+          try {
+            const t = (response.content ?? "").trim();
+            if (t.startsWith("{")) return JSON.parse(t) as unknown;
+          } catch {
+            /* ignore */
+          }
+          return undefined;
+        })();
+
+      const structured = parseUnifiedBriefChatStructured(parsedCandidate);
+      let assistantContent = "";
+      if (structured) {
+        assistantContent =
+          structured.message.trim() || "I did not get a response—try again in a moment.";
+        const { nextBrief, changed } = applyUnifiedBriefStructuredToBrief(baseline, structured);
+        if (changed) {
+          const vid = variant_id?.trim();
+          const variantOk = Boolean(vid && run.variants?.some((v) => v.variant_id === vid));
+          if (vid && !variantOk) {
+            /* Context used variant brief but id missing from run — do not write to base by mistake */
+          } else {
+            brief_updated = true;
+            if (vid && variantOk) {
+              patched_variant = { variant_id: vid, decision_brief: nextBrief };
+            } else if (!vid) {
+              patchedDecisionBrief = nextBrief;
+            }
+          }
+        }
+      } else {
+        let raw = (response.content ?? "").trim();
+        assistantContent = raw || "I did not get a response—try again in a moment.";
+        if (raw.startsWith("{")) {
+          try {
+            const o = JSON.parse(raw) as Record<string, unknown>;
+            if (typeof o.message === "string" && o.message.trim()) {
+              assistantContent = o.message.trim();
+            }
+          } catch {
+            /* keep raw */
+          }
+        }
+      }
+      if (brief_updated && assistantContent) {
+        assistantContent = stripSuggestFormatTags(assistantContent);
+      }
+      assistantMessage = { role: "assistant", content: assistantContent };
+    } else {
+      const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        { role: "system", content: analysisOnlySystem },
+        ...chatHistory,
+        userTurn,
+      ];
+      const response = await client.run(chatMessages, {
+        temperature: 0.5,
+        maxTokens: 1536,
+      });
       assistantMessage = {
         role: "assistant",
-        content: chatSummary,
-        research_completion_id: research_id,
+        content: (response.content ?? "").trim() || "I did not get a response—try again in a moment.",
       };
-    } else {
-      assistantMessage = { role: "assistant", content: fullAnswerText };
     }
 
     const updatedMessages = [
@@ -400,12 +514,29 @@ Use at most **6** sections in Part 2 when needed. Do not put the delimiter or JS
       assistantMessage,
     ];
 
-    await replaceRun(run_id.trim(), { ...run, chat_messages: updatedMessages, research_completions });
+    let updatedRun: DecisionRunResult = { ...run, chat_messages: updatedMessages, research_completions };
+    if (brief_updated && patchedDecisionBrief) {
+      updatedRun = { ...updatedRun, decision_brief: patchedDecisionBrief };
+    }
+    if (brief_updated && patched_variant && updatedRun.variants?.length) {
+      updatedRun = {
+        ...updatedRun,
+        variants: updatedRun.variants.map((v) =>
+          v.variant_id === patched_variant.variant_id ? { ...v, decision_brief: patched_variant.decision_brief } : v
+        ),
+      };
+    }
+
+    await replaceRun(run_id.trim(), updatedRun);
 
     return NextResponse.json({
       content: assistantMessage.content,
       research_completion_id: assistantMessage.research_completion_id,
       research_completions,
+      ...(brief_updated ? { brief_updated: true } : {}),
+      ...(brief_updated && brief_snapshot_before ? { brief_snapshot_before } : {}),
+      ...(patchedDecisionBrief ? { decision_brief: patchedDecisionBrief } : {}),
+      ...(patched_variant ? { patched_variant } : {}),
     });
   } catch (error) {
     console.error("Decision run chat error:", error);

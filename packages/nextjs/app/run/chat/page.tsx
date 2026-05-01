@@ -1885,7 +1885,7 @@ export function ChatContent() {
                   subtitle={
                     <>
                       <span className="font-medium text-zinc-600">Send</span>
-                      {" — Q&A on this run. "}
+                      {" — Q&A on this run; small brief edits (bullets, wording) save in place. Variant suggestions are for big new sections (timeline, matrices), not routine rewrites. "}
                       <span className="font-medium text-zinc-600">Research</span>
                       {
                         " — longer investigative reply (suggested lookups, structured sections); full text is saved under Research output. Research turns may use your provider's live web search when available."
@@ -1911,6 +1911,46 @@ export function ChatContent() {
                     creatingVariant={creatingVariant}
                     variantId={activeVariantId ?? undefined}
                     decisionBrief={currentBrief ?? undefined}
+                    getBriefForChat={() =>
+                      currentBrief ??
+                      (activeVariant ? activeVariant.decision_brief : result.decision_brief) ??
+                      null
+                    }
+                    onBriefPersistedFromChat={(patch) => {
+                      setResult((prev) => {
+                        if (!prev) return prev;
+                        const next: DecisionRunResult = { ...prev };
+                        if (patch.decision_brief) {
+                          next.decision_brief = patch.decision_brief;
+                        }
+                        const pv = patch.patched_variant;
+                        if (pv && next.variants?.length) {
+                          next.variants = next.variants.map((v) =>
+                            v.variant_id === pv.variant_id ? { ...v, decision_brief: pv.decision_brief } : v
+                          );
+                        }
+                        if (typeof window !== "undefined") {
+                          sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
+                        }
+                        return next;
+                      });
+                      if (patch.decision_brief && !activeVariantId) {
+                        setCurrentBrief(patch.decision_brief);
+                      }
+                      if (patch.patched_variant && activeVariantId === patch.patched_variant.variant_id) {
+                        setCurrentBrief(patch.patched_variant.decision_brief);
+                      }
+                    }}
+                    onRevertBriefFromChat={(run) => {
+                      setResult(run);
+                      if (typeof window !== "undefined") {
+                        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(run));
+                      }
+                      const br = activeVariantId
+                        ? run.variants?.find((v) => v.variant_id === activeVariantId)?.decision_brief
+                        : run.decision_brief;
+                      if (br) setCurrentBrief(br);
+                    }}
                     synthesis={synthesis}
                     researchStarterTag={researchStarterTag}
                     onClearResearchStarterTag={() => setResearchStarterTag(null)}

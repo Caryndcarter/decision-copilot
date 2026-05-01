@@ -191,6 +191,18 @@ function stripResidualSuggestFormatBlocks(text: string): string {
   return stripNoSuggestionNoise(out);
 }
 
+/**
+ * Remove all format-suggestion markup from assistant prose. Use when the same turn already applied
+ * **in-place** brief edits (structured persist) so the UI does not show “Create variant” for small
+ * bullet/summary changes the model wrongly paired with [SUGGEST_FORMAT].
+ */
+export function stripSuggestFormatTags(content: string): string {
+  let out = stripResidualSuggestFormatBlocks(content);
+  out = out.replace(/(?:^|\n)\s*SUGGEST_FORMAT:\s*[^\n]+/gi, "\n");
+  out = stripResidualSuggestFormatBlocks(out);
+  return stripNoSuggestionNoise(out);
+}
+
 function normalizeLoose(s: string): string {
   return s.replace(/\s+/g, " ").trim().toLowerCase();
 }

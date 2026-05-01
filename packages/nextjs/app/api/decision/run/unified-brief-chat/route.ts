@@ -11,6 +11,7 @@ import {
   applyUnifiedBriefStructuredToBrief,
   parseUnifiedBriefChatStructured,
 } from "@/lib/unified-brief-chat-structured";
+import { stripSuggestFormatTags } from "@/lib/suggest-format-tag";
 
 export const maxDuration = 60;
 
@@ -125,13 +126,16 @@ Rules:
 
 Your response must follow the enforced JSON schema. Put your user-facing answer in **message** (GitHub-flavored markdown).
 
-**Persisting edits** — only when the user clearly asks to add, remove, rewrite, or replace parts of the **stored** Unified Brief (e.g. “append two next steps about legal review”, “replace key considerations with …”):
+**In-place vs big additions:** Small changes (**bullets**, **next steps**, **summary/recommendation/title** wording, **custom_sections** tweaks) always use **replace**/**append** below — they update the Unified Brief **in place**. Reserve **message** for proposing **large new appendices** only in prose (e.g. “we could add a full RACI section”) without implying a separate product button unless the user is explicitly exploring a **major new section**; routine edits must use JSON persist fields.
 
-- **next_steps_action** / **key_considerations_action**: use **none** unless they asked to change those lists (use **[]** for values). **append** = add **values** to the current list (avoid near-duplicates). **replace** = **values** is the **full** new non-empty list.
-- **summary_action**, **recommendation_action**, **title_action**: **none** and empty **\*_text** = no change. **replace** = corresponding **\*_text** is the full new content (non-empty).
-- **custom_sections_action**: **none** with **custom_sections** **[]**. **replace** = **custom_sections** is the full new appendix list (≤3 items; **[]** clears appendices).
+**Persisting edits** — when the user asks to add, remove, **rewrite / rephrase / fix one bullet**, or replace parts of the **stored** Unified Brief, you **must** set the matching structured actions so the app saves the change. Describing the rewrite only in **message** without **replace**/**append** leaves the brief unchanged.
 
-When in doubt, use **none** for every action and answer only in **message** (no persistence).
+- **Rewrite one bullet:** **key_considerations_action** or **next_steps_action** = **replace** with **values** = the **complete** new list (copy every other item verbatim from the brief; change only the line they asked about).
+- **next_steps_action** / **key_considerations_action**: **none** only if they did not ask to change those lists (use **[]**). **append** = add strings. **replace** = full new list.
+- **summary_action**, **recommendation_action**, **title_action**: **replace** with full **\*_text** when they asked to change that field.
+- **custom_sections_action**: **none** + **[]** unless they asked to replace appendix sections.
+
+When they want discussion only with **no** brief change, use **none** for every action.
 
 ## Unified Brief
 
@@ -250,7 +254,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     let assistantContent = "";
     let briefUpdated = false;
+    let briefSnapshotBefore: DecisionBrief | undefined;
     let decisionBriefBest = run.decision_brief_best_of_worlds as DecisionBrief;
+
+    briefSnapshotBefore = JSON.parse(JSON.stringify(brief)) as DecisionBrief;
 
     const parsedCandidate =
       response.parsed ??
@@ -288,6 +295,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
+    if (briefUpdated && assistantContent) {
+      assistantContent = stripSuggestFormatTags(assistantContent);
+    }
+
     const prior = priorFromDb;
     const updatedMessages = [...prior, { role: "user" as const, content: newMessage }, { role: "assistant" as const, content: assistantContent }];
 
@@ -315,6 +326,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       content: assistantContent,
       llm_provider,
       brief_updated: briefUpdated,
+      ...(briefUpdated && briefSnapshotBefore ? { brief_snapshot_before: briefSnapshotBefore } : {}),
       ...(briefUpdated ? { decision_brief_best_of_worlds: decisionBriefBest } : {}),
       unified_brief_chat_by_provider: nextByProvider,
       unified_brief_chat_messages: nextByProvider.anthropic ?? run.unified_brief_chat_messages,

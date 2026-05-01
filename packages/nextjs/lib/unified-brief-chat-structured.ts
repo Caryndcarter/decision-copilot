@@ -17,13 +17,13 @@ export const UNIFIED_BRIEF_CHAT_RESPONSE_SCHEMA = {
     message: {
       type: "string",
       description:
-        "Markdown reply to the user. If you updated the stored brief, briefly say what changed. This is the only user-visible prose.",
+        "Markdown reply to the user; say what changed if you persisted edits. Do not use [SUGGEST_FORMAT: ...] here when the user only asked to rewrite or edit an existing bullet or paragraph—use key_considerations_action/next_steps_action replace with the full list instead. [SUGGEST_FORMAT] is only for proposing a brand-new appendix-style section.",
     },
     next_steps_action: {
       type: "string",
       enum: [...ACTIONS_3],
       description:
-        "none = leave next_steps unchanged (use next_steps_values []). append = append those strings. replace = next_steps_values is the full new list.",
+        "If the user rewrites one step, use replace and next_steps_values = full new list (unchanged steps copied verbatim). Otherwise: none + []; append = add strings; replace = full new list.",
     },
     next_steps_values: {
       type: "array",
@@ -33,7 +33,8 @@ export const UNIFIED_BRIEF_CHAT_RESPONSE_SCHEMA = {
     key_considerations_action: {
       type: "string",
       enum: [...ACTIONS_3],
-      description: "Same semantics as next_steps_action for key_considerations.",
+      description:
+        "If the user rewrites one consideration, use replace and key_considerations_values = full new list (unchanged items copied verbatim). Same semantics as next_steps_action otherwise.",
     },
     key_considerations_values: {
       type: "array",

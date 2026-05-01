@@ -46,6 +46,8 @@ export interface UnifiedBriefChatProps {
   /** Pre–per-provider threads: treated as the Anthropic thread when `by_provider.anthropic` is absent. */
   unifiedBriefChatMessagesLegacy?: DecisionRunResult["unified_brief_chat_messages"];
   onMessagesUpdated: (patch: UnifiedBriefChatPersistPatch) => void;
+  /** After user reverts an in-place overwrite (full storage run from API). */
+  onUnifiedBriefRevertComplete?: (run: DecisionRunResult) => void;
   /** Latest in-editor Unified Brief; sent with each message so all providers see unsaved edits. */
   getUnifiedBriefOverride?: GetUnifiedBriefOverride;
   /** When false, omit the indigo title strip (e.g. parent aside supplies a “Discuss” header). Default true. */
@@ -67,6 +69,7 @@ export function UnifiedBriefChat({
   unifiedBriefChatByProvider,
   unifiedBriefChatMessagesLegacy,
   onMessagesUpdated,
+  onUnifiedBriefRevertComplete,
   getUnifiedBriefOverride,
   showChromeHeader = true,
   className = "",
@@ -78,6 +81,8 @@ export function UnifiedBriefChat({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [briefOverwritePrompt, setBriefOverwritePrompt] = useState<{ snapshotBefore: DecisionBrief } | null>(null);
+  const [revertBriefLoading, setRevertBriefLoading] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -100,6 +105,10 @@ export function UnifiedBriefChat({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [messages, loading]);
+
+  useEffect(() => {
+    setBriefOverwritePrompt(null);
+  }, [runId]);
 
   const send = useCallback(async () => {
     const text = input.trim();
@@ -136,6 +145,13 @@ export function UnifiedBriefChat({
           ? (data.decision_brief_best_of_worlds as DecisionBrief)
           : undefined;
       const briefFields = briefPatch ? { decision_brief_best_of_worlds: briefPatch } : {};
+      if (
+        data.brief_updated &&
+        data.brief_snapshot_before &&
+        typeof data.brief_snapshot_before === "object"
+      ) {
+        setBriefOverwritePrompt({ snapshotBefore: data.brief_snapshot_before as DecisionBrief });
+      }
       if (by && typeof by === "object") {
         const thread = messagesForProvider(chatProvider, by, legacy);
         setMessages(thread);
@@ -163,7 +179,44 @@ export function UnifiedBriefChat({
     } finally {
       setLoading(false);
     }
-  }, [chatProvider, getUnifiedBriefOverride, input, loading, onMessagesUpdated, runId, unifiedBrief, unifiedBriefChatByProvider]);
+  }, [
+    chatProvider,
+    getUnifiedBriefOverride,
+    input,
+    loading,
+    onMessagesUpdated,
+    runId,
+    unifiedBrief,
+    unifiedBriefChatByProvider,
+  ]);
+
+  async function revertUnifiedBriefOverwrite() {
+    if (!briefOverwritePrompt || !onUnifiedBriefRevertComplete) return;
+    setRevertBriefLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/decision/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "update_best_of_worlds_brief",
+          run_id: runId,
+          decision_brief_best_of_worlds: briefOverwritePrompt.snapshotBefore,
+        }),
+      });
+      const run = (await res.json()) as DecisionRunResult & { error?: string };
+      if (!res.ok) {
+        setError(typeof run.error === "string" ? run.error : "Could not revert brief");
+        return;
+      }
+      onUnifiedBriefRevertComplete(run);
+      setBriefOverwritePrompt(null);
+    } catch {
+      setError("Could not revert brief");
+    } finally {
+      setRevertBriefLoading(false);
+    }
+  }
 
   const disabled = !unifiedBrief;
 
@@ -181,7 +234,8 @@ export function UnifiedBriefChat({
           <p className="mt-1 text-xs leading-snug text-indigo-950/85">
             Pick a model below. Each one sees your Unified Brief and the same merged inputs. The Unified Brief itself is
             always written by Anthropic; other models discuss that artifact. If you ask clearly to add or change next
-            steps, key considerations, or other brief fields, the model can persist those edits to this brief.{" "}
+            steps, key considerations, or other brief fields, the model can persist those edits—existing wording may be
+            replaced; you can revert from the banner below the thread.{" "}
             {disabled ? "Generate the Unified Brief on this page first to enable chat." : "History is saved per model."}
           </p>
         </div>
@@ -249,6 +303,38 @@ export function UnifiedBriefChat({
           </div>
         )}
       </div>
+
+      {briefOverwritePrompt ? (
+        <div
+          className="shrink-0 border-t border-amber-200 bg-amber-50 px-4 py-3 print:hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="text-sm font-medium text-amber-950">Unified Brief was overwritten</p>
+          <p className="mt-1 text-xs leading-snug text-amber-900/90">
+            The model saved changes that replace existing brief text. Keep them, or revert to the version from before
+            this reply.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={revertBriefLoading}
+              onClick={() => setBriefOverwritePrompt(null)}
+              className="rounded-md bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-50"
+            >
+              Keep changes
+            </button>
+            <button
+              type="button"
+              disabled={revertBriefLoading || !onUnifiedBriefRevertComplete}
+              onClick={() => void revertUnifiedBriefOverwrite()}
+              className="rounded-md border border-amber-700 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {revertBriefLoading ? "Reverting…" : "Revert"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <form
         className="shrink-0 border-t border-zinc-200 p-4"
