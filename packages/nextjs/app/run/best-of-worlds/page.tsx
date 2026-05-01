@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LogoLockup } from "@/app/components/logo-icon";
 import type { DecisionRunResult } from "@/types/decision";
-import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
 import { listIncompleteRunsForBestOfWorlds } from "@/lib/best-of-worlds-incomplete";
 import { pickPersistRunForUnifiedBrief } from "@/lib/unified-brief-persist-run";
 import { decisionGroupTitleFromRuns } from "@/lib/run-display-name";
 import { UnifiedBriefChat } from "../unified-brief-chat";
+import { UnifiedBriefEditor, type UnifiedBriefEditorHandle } from "../unified-brief-editor";
 import { SessionNav } from "@/app/components/session-nav";
 
 const RUN_RESULT_KEY = "decisionRunResult";
@@ -52,6 +52,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
   const loadSeqRef = useRef(0);
   /** Only `handleRegenerate()` bumps this — so two Generate clicks don't apply stale responses. */
   const regenSeqRef = useRef(0);
+  const unifiedBriefEditorRef = useRef<UnifiedBriefEditorHandle>(null);
 
   /** Storage run for this decision (Unified Brief + chat live here); headline is still decision-level. */
   const [persistRun, setPersistRun] = useState<DecisionRunResult | null>(null);
@@ -183,6 +184,8 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
   const showIncomplete = incomplete.length > 0;
   const rows = incomplete;
   const brief = persistRun?.decision_brief_best_of_worlds;
+  const unifiedBriefRevision =
+    persistRun && brief ? `${persistRun.run_id}:${brief.generated_at ?? ""}` : "";
   const navRunId = persistRun?.run_id ?? (runId || "");
 
   return (
@@ -357,62 +360,23 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                     <p className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-zinc-500 print:block">
                       Unified decision brief
                     </p>
-                    <h2 className="text-xl font-semibold text-zinc-900">{brief.title || "Decision brief"}</h2>
                     {brief.generated_at && (
-                      <p className="mt-1 text-xs text-zinc-500">Generated {formatBriefDate(brief.generated_at)}</p>
+                      <p className="text-xs text-zinc-500">Generated {formatBriefDate(brief.generated_at)}</p>
                     )}
                   </header>
-                  <div className="mt-6 space-y-6">
-                    <section>
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Summary</h3>
-                      <div className="mt-2 text-zinc-800">
-                        <ResearchMarkdown source={brief.summary ?? ""} />
-                      </div>
-                    </section>
-                    <section>
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Recommendation</h3>
-                      <div className="mt-2 text-zinc-800">
-                        <ResearchMarkdown source={brief.recommendation ?? ""} />
-                      </div>
-                    </section>
-                    {brief.key_considerations && brief.key_considerations.length > 0 && (
-                      <section>
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                          Key considerations
-                        </h3>
-                        <ul className="mt-2 list-inside list-disc space-y-1 text-zinc-800">
-                          {brief.key_considerations.map((k, i) => (
-                            <li key={i}>
-                              <ResearchMarkdownInline source={k} />
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-                    {brief.next_steps && brief.next_steps.length > 0 && (
-                      <section>
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Next steps</h3>
-                        <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-800">
-                          {brief.next_steps.map((n, i) => (
-                            <li key={i}>
-                              <ResearchMarkdownInline source={n} />
-                            </li>
-                          ))}
-                        </ol>
-                      </section>
-                    )}
-                    {brief.custom_sections && brief.custom_sections.length > 0 && (
-                      <section className="space-y-4">
-                        {brief.custom_sections.map((s, i) => (
-                          <div key={i} className="rounded-lg border border-zinc-100 bg-zinc-50/50 p-4">
-                            <h3 className="text-sm font-semibold text-zinc-900">{s.heading}</h3>
-                            <div className="mt-2 text-zinc-800">
-                              <ResearchMarkdown source={s.content} />
-                            </div>
-                          </div>
-                        ))}
-                      </section>
-                    )}
+                  <div className="mt-6">
+                    <UnifiedBriefEditor
+                      ref={unifiedBriefEditorRef}
+                      runId={navRunId}
+                      briefRevision={unifiedBriefRevision}
+                      brief={brief}
+                      onRunUpdated={(run) => {
+                        setPersistRun(run);
+                        if (typeof window !== "undefined") {
+                          sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(run));
+                        }
+                      }}
+                    />
                   </div>
                 </article>
               ) : (
@@ -425,25 +389,28 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
 
             <aside
               id="unified-brief-chat-panel"
-              className="min-w-0 lg:max-w-[440px] lg:sticky lg:top-6 lg:self-start print:hidden"
+              className="flex max-h-[calc(100dvh-2rem)] min-h-0 min-w-0 flex-col lg:max-w-[440px] lg:sticky lg:top-6 lg:self-start print:hidden"
             >
-              <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                   <h2 className="text-base font-semibold text-slate-800">Discuss this Unified Brief</h2>
                   <p className="mt-1 text-sm text-slate-600">
-                    Choose Anthropic, OpenAI, or Gemini below. Each model sees the Unified Brief and the same merged
-                    inputs used to build it. The brief itself is always Anthropic-authored; other models are prompted to
-                    discuss that artifact honestly. Chat is saved per model on this decision.
+                    Choose Anthropic, OpenAI, or Gemini below. Each model sees the Unified Brief (including your latest
+                    edits) and the same merged inputs used to build it. The brief itself is always Anthropic-authored;
+                    other models are prompted to discuss that artifact honestly. Ask clearly to append or replace next
+                    steps, key considerations, or other fields—the model can save those changes to the stored brief.
+                    Chat is saved per model on this decision.
                   </p>
                 </div>
                 <UnifiedBriefChat
                   runId={navRunId}
                   unifiedBrief={brief}
+                  embedInSidebar
+                  getUnifiedBriefOverride={() => unifiedBriefEditorRef.current?.getBrief() ?? null}
                   unifiedBriefChatByProvider={persistRun?.unified_brief_chat_by_provider}
                   unifiedBriefChatMessagesLegacy={persistRun?.unified_brief_chat_messages}
                   showChromeHeader={false}
-                  className="rounded-none border-0 shadow-none"
-                  messagesMaxHeightClassName="max-h-[min(380px,45vh)] lg:max-h-[min(560px,calc(100vh-13rem))]"
+                  className="mt-0 flex min-h-0 flex-1 flex-col rounded-none border-0 shadow-none"
                   onMessagesUpdated={(patch) => {
                     setPersistRun((p) => {
                       if (!p) return p;
@@ -453,6 +420,9 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                       }
                       if (patch.unified_brief_chat_messages !== undefined) {
                         next.unified_brief_chat_messages = patch.unified_brief_chat_messages;
+                      }
+                      if (patch.decision_brief_best_of_worlds !== undefined) {
+                        next.decision_brief_best_of_worlds = patch.decision_brief_best_of_worlds;
                       }
                       if (typeof window !== "undefined") {
                         sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));

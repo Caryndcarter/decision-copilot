@@ -59,6 +59,12 @@ interface UpdateBriefRequest {
   variant_id?: string;
 }
 
+interface UpdateBestOfWorldsBriefRequest {
+  type: "update_best_of_worlds_brief";
+  run_id: string;
+  decision_brief_best_of_worlds: Partial<DecisionBrief>;
+}
+
 interface RerunPostureRequest {
   type: "rerun_posture";
   run_id: string;
@@ -101,6 +107,7 @@ type RunRequest =
   | ReapplyClarificationRequest
   | UpdateLensOutputsRequest
   | UpdateBriefRequest
+  | UpdateBestOfWorldsBriefRequest
   | RerunPostureRequest
   | RerunProviderRequest
   | DeleteVariantRequest
@@ -322,6 +329,8 @@ export async function POST(request: NextRequest) {
       return handleUpdateLensOutputs(body);
     } else if (body.type === "update_brief") {
       return handleUpdateBrief(body);
+    } else if (body.type === "update_best_of_worlds_brief") {
+      return handleUpdateBestOfWorldsBrief(body);
     } else if (body.type === "rerun_posture") {
       return handleRerunPosture(body);
     } else if (body.type === "rerun_provider") {
@@ -334,7 +343,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'rerun_posture', 'rerun_provider', 'delete_variant', or 'delete_run'",
+            "Invalid request type. Must be 'intake', 'clarification', 'reapply_clarification', 'update_lens_outputs', 'update_brief', 'update_best_of_worlds_brief', 'rerun_posture', 'rerun_provider', 'delete_variant', or 'delete_run'",
         },
         { status: 400 }
       );
@@ -639,6 +648,42 @@ async function handleUpdateBrief(req: UpdateBriefRequest): Promise<NextResponse>
     key_considerations: req.decision_brief.key_considerations ?? current.key_considerations,
     next_steps: req.decision_brief.next_steps ?? current.next_steps,
     custom_sections: req.decision_brief.custom_sections ?? current.custom_sections,
+  };
+  await replaceRun(req.run_id.trim(), existingRun);
+
+  return NextResponse.json(existingRun);
+}
+
+async function handleUpdateBestOfWorldsBrief(req: UpdateBestOfWorldsBriefRequest): Promise<NextResponse> {
+  if (!req.run_id?.trim()) {
+    return NextResponse.json({ error: "run_id is required" }, { status: 400 });
+  }
+  if (!req.decision_brief_best_of_worlds || typeof req.decision_brief_best_of_worlds !== "object") {
+    return NextResponse.json({ error: "decision_brief_best_of_worlds object is required" }, { status: 400 });
+  }
+
+  const existingRun = await getRun(req.run_id.trim());
+  if (!existingRun) {
+    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  }
+
+  const current = existingRun.decision_brief_best_of_worlds;
+  if (!current) {
+    return NextResponse.json(
+      { error: "No Unified Brief on this run yet. Generate one before editing." },
+      { status: 400 }
+    );
+  }
+
+  const patch = req.decision_brief_best_of_worlds;
+  existingRun.decision_brief_best_of_worlds = {
+    title: patch.title ?? current.title,
+    generated_at: patch.generated_at ?? current.generated_at,
+    summary: patch.summary ?? current.summary,
+    recommendation: patch.recommendation ?? current.recommendation,
+    key_considerations: patch.key_considerations ?? current.key_considerations,
+    next_steps: patch.next_steps ?? current.next_steps,
+    custom_sections: patch.custom_sections ?? current.custom_sections,
   };
   await replaceRun(req.run_id.trim(), existingRun);
 

@@ -4,11 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DecisionBrief, DecisionRunResult, LLMProviderName } from "@/types/decision";
 import { ResearchMarkdown } from "./research-markdown";
 
+/** When set, merged into chat context so models see unsaved Unified Brief edits. */
+export type GetUnifiedBriefOverride = () => DecisionBrief | null;
+
 export type UnifiedBriefChatMessage = { role: "user" | "assistant"; content: string };
 
 export type UnifiedBriefChatPersistPatch = Pick<
   DecisionRunResult,
-  "unified_brief_chat_by_provider" | "unified_brief_chat_messages"
+  "unified_brief_chat_by_provider" | "unified_brief_chat_messages" | "decision_brief_best_of_worlds"
 >;
 
 const CHAT_PROVIDERS: LLMProviderName[] = ["anthropic", "openai", "gemini"];
@@ -43,12 +46,19 @@ export interface UnifiedBriefChatProps {
   /** Pre–per-provider threads: treated as the Anthropic thread when `by_provider.anthropic` is absent. */
   unifiedBriefChatMessagesLegacy?: DecisionRunResult["unified_brief_chat_messages"];
   onMessagesUpdated: (patch: UnifiedBriefChatPersistPatch) => void;
+  /** Latest in-editor Unified Brief; sent with each message so all providers see unsaved edits. */
+  getUnifiedBriefOverride?: GetUnifiedBriefOverride;
   /** When false, omit the indigo title strip (e.g. parent aside supplies a “Discuss” header). Default true. */
   showChromeHeader?: boolean;
   /** Merged onto the root wrapper (e.g. `rounded-none border-0 shadow-none mt-0` in a sidebar card). */
   className?: string;
   /** Message list max height; defaults work for standalone page and wider sidebar. */
   messagesMaxHeightClassName?: string;
+  /**
+   * When true (Unified Brief sidebar), root is a flex column filling the parent; the thread scrolls
+   * with `flex-1 min-h-0` so the composer stays on screen. Ignores fixed `messagesMaxHeightClassName`.
+   */
+  embedInSidebar?: boolean;
 }
 
 export function UnifiedBriefChat({
@@ -57,9 +67,11 @@ export function UnifiedBriefChat({
   unifiedBriefChatByProvider,
   unifiedBriefChatMessagesLegacy,
   onMessagesUpdated,
+  getUnifiedBriefOverride,
   showChromeHeader = true,
   className = "",
   messagesMaxHeightClassName = "max-h-[min(420px,50vh)] lg:max-h-[min(480px,calc(100vh-16rem))]",
+  embedInSidebar = false,
 }: UnifiedBriefChatProps) {
   const [chatProvider, setChatProvider] = useState<LLMProviderName>("anthropic");
   const [messages, setMessages] = useState<UnifiedBriefChatMessage[]>([]);
@@ -99,6 +111,7 @@ export function UnifiedBriefChat({
     setMessages([...prior, userMessage]);
     setLoading(true);
     try {
+      const snap = getUnifiedBriefOverride?.() ?? null;
       const res = await fetch("/api/decision/run/unified-brief-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -107,6 +120,7 @@ export function UnifiedBriefChat({
           llm_provider: chatProvider,
           messages: prior,
           newMessage: text,
+          ...(snap ? { unified_brief_override: snap } : {}),
         }),
       });
       const data = await res.json();
@@ -117,12 +131,18 @@ export function UnifiedBriefChat({
       }
       const by = data.unified_brief_chat_by_provider as DecisionRunResult["unified_brief_chat_by_provider"] | undefined;
       const legacy = data.unified_brief_chat_messages as DecisionRunResult["unified_brief_chat_messages"] | undefined;
+      const briefPatch =
+        data.brief_updated && data.decision_brief_best_of_worlds
+          ? (data.decision_brief_best_of_worlds as DecisionBrief)
+          : undefined;
+      const briefFields = briefPatch ? { decision_brief_best_of_worlds: briefPatch } : {};
       if (by && typeof by === "object") {
         const thread = messagesForProvider(chatProvider, by, legacy);
         setMessages(thread);
         onMessagesUpdated({
           unified_brief_chat_by_provider: by,
           ...(typeof legacy !== "undefined" ? { unified_brief_chat_messages: legacy } : {}),
+          ...briefFields,
         });
       } else {
         const assistant: UnifiedBriefChatMessage = { role: "assistant", content: data.content ?? "" };
@@ -134,6 +154,7 @@ export function UnifiedBriefChat({
             [chatProvider]: merged,
           },
           ...(chatProvider === "anthropic" ? { unified_brief_chat_messages: merged } : {}),
+          ...briefFields,
         });
       }
     } catch (e) {
@@ -142,26 +163,31 @@ export function UnifiedBriefChat({
     } finally {
       setLoading(false);
     }
-  }, [chatProvider, input, loading, onMessagesUpdated, runId, unifiedBrief, unifiedBriefChatByProvider]);
+  }, [chatProvider, getUnifiedBriefOverride, input, loading, onMessagesUpdated, runId, unifiedBrief, unifiedBriefChatByProvider]);
 
   const disabled = !unifiedBrief;
 
+  const messagesListClassName = embedInSidebar
+    ? "min-h-0 flex-1 overflow-y-auto p-4 space-y-4"
+    : `${messagesMaxHeightClassName} min-h-[180px] overflow-y-auto p-4 space-y-4`;
+
   return (
     <div
-      className={`rounded-xl border border-indigo-200 bg-white shadow-sm overflow-hidden ${showChromeHeader ? "mt-10" : "mt-0"} ${className}`.trim()}
+      className={`rounded-xl border border-indigo-200 bg-white shadow-sm overflow-hidden ${showChromeHeader ? "mt-10" : "mt-0"} ${embedInSidebar ? "flex min-h-0 flex-1 flex-col" : ""} ${className}`.trim()}
     >
       {showChromeHeader ? (
-        <div className="border-b border-indigo-100 bg-indigo-50/80 px-4 py-3">
+        <div className="shrink-0 border-b border-indigo-100 bg-indigo-50/80 px-4 py-3">
           <h2 className="text-sm font-semibold text-indigo-950">Chat about this brief</h2>
           <p className="mt-1 text-xs leading-snug text-indigo-950/85">
             Pick a model below. Each one sees your Unified Brief and the same merged inputs. The Unified Brief itself is
-            always written by Anthropic; other models discuss that artifact.{" "}
+            always written by Anthropic; other models discuss that artifact. If you ask clearly to add or change next
+            steps, key considerations, or other brief fields, the model can persist those edits to this brief.{" "}
             {disabled ? "Generate the Unified Brief on this page first to enable chat." : "History is saved per model."}
           </p>
         </div>
       ) : null}
 
-      <div className="border-b border-indigo-100/80 bg-indigo-50/50 px-4 py-2.5 print:hidden">
+      <div className="shrink-0 border-b border-indigo-100/80 bg-indigo-50/50 px-4 py-2.5 print:hidden">
         <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-indigo-900/60">Discuss with</p>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chat model provider">
           {CHAT_PROVIDERS.map((p) => (
@@ -185,7 +211,7 @@ export function UnifiedBriefChat({
 
       <div
         ref={listRef}
-        className={`${messagesMaxHeightClassName} min-h-[180px] overflow-y-auto p-4 space-y-4`}
+        className={messagesListClassName}
         aria-label="Unified Brief chat messages"
       >
         {messages.length === 0 && !loading && !disabled && (
@@ -225,7 +251,7 @@ export function UnifiedBriefChat({
       </div>
 
       <form
-        className="border-t border-zinc-200 p-4"
+        className="shrink-0 border-t border-zinc-200 p-4"
         onSubmit={(e) => {
           e.preventDefault();
           void send();

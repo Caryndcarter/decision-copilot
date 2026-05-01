@@ -59,6 +59,8 @@ export interface LensBoxEditorProps {
   editorKey: string;
   /** When true, hide the "save when you click away" hint and Save button (e.g. inside brief) */
   hideSaveHint?: boolean;
+  /** When true with `hideSaveHint`, also call `onSave` on debounced editor updates (Unified Brief lists). */
+  saveOnDocumentUpdate?: boolean;
 }
 
 export interface LensBoxEditorHandle {
@@ -74,6 +76,7 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
     className = "",
     editorKey,
     hideSaveHint = false,
+    saveOnDocumentUpdate = false,
   },
   ref
 ) {
@@ -94,8 +97,12 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
     [],
   );
   const itemsSignature = items.join("\u0000");
-  const initialContent = useMemo(() => itemsToContent(items), [itemsSignature]);
+  const initialContent = useMemo(() => itemsToContent(items), [editorKey, itemsSignature]);
 
+  /**
+   * Only remount when `editorKey` changes. `itemsSignature` in the dependency array recreated the editor on every
+   * debounced parent update (Unified Brief lists), causing cursor loss and scroll jumps.
+   */
   const editor = useEditor(
     {
       extensions,
@@ -104,10 +111,23 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
       immediatelyRender: false,
       editorProps,
     },
-    [editorKey, itemsSignature],
+    [editorKey],
   );
 
   const viewAttached = useTiptapViewAttached(editor);
+
+  /** Sync list from props when not focused (external reset / async load). */
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    try {
+      if (editor.view.hasFocus()) return;
+    } catch {
+      return;
+    }
+    const curSig = contentToItems(editor.getJSON()).join("\u0000");
+    if (curSig === itemsSignature) return;
+    editor.commands.setContent(itemsToContent(items), { emitUpdate: false });
+  }, [editor, items, itemsSignature]);
 
   useEffect(() => {
     if (!editor) return;
@@ -121,10 +141,25 @@ export const LensBoxEditor = forwardRef<LensBoxEditorHandle, LensBoxEditorProps>
       onSaveRef.current(next);
     };
     editor.on("blur", onBlur);
+
+    let debounce: ReturnType<typeof setTimeout> | null = null;
+    const onUpdate = () => {
+      if (!saveOnDocumentUpdate) return;
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(() => {
+        debounce = null;
+        const next = contentToItems(editor.getJSON());
+        onSaveRef.current(next);
+      }, 500);
+    };
+    if (saveOnDocumentUpdate) editor.on("update", onUpdate);
+
     return () => {
       editor.off("blur", onBlur);
+      if (saveOnDocumentUpdate) editor.off("update", onUpdate);
+      if (debounce) clearTimeout(debounce);
     };
-  }, [editor, editable]);
+  }, [editor, editable, saveOnDocumentUpdate]);
 
   const handleSave = useCallback(() => {
     if (!editor) return;

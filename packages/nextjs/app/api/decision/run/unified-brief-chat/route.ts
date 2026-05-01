@@ -6,6 +6,11 @@ import { buildBestOfWorldsSourceUserContent } from "@/lenses/brief";
 import { getClient } from "@/llm";
 import type { LLMMessage } from "@/llm/types";
 import type { DecisionBrief, DecisionRunResult, LLMProviderName } from "@/types/decision";
+import {
+  UNIFIED_BRIEF_CHAT_RESPONSE_SCHEMA,
+  applyUnifiedBriefStructuredToBrief,
+  parseUnifiedBriefChatStructured,
+} from "@/lib/unified-brief-chat-structured";
 
 export const maxDuration = 60;
 
@@ -15,6 +20,35 @@ const MAX_SOURCE_CHARS = 92_000;
 function truncate(s: string, max: number): string {
   if (s.length <= max) return s;
   return `${s.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+}
+
+/** Merge client-supplied Unified Brief (unsaved edits) onto the stored brief for chat context only. */
+function briefForChatFromOverride(raw: unknown, stored: DecisionBrief): DecisionBrief {
+  if (!raw || typeof raw !== "object") return stored;
+  const o = raw as Partial<DecisionBrief>;
+  const sections = o.custom_sections;
+  const customOk =
+    Array.isArray(sections) &&
+    sections.every(
+      (s) =>
+        s &&
+        typeof s === "object" &&
+        typeof (s as { heading?: string }).heading === "string" &&
+        typeof (s as { content?: string }).content === "string"
+    );
+  return {
+    title: typeof o.title === "string" ? o.title : stored.title,
+    generated_at: typeof o.generated_at === "string" ? o.generated_at : stored.generated_at,
+    summary: typeof o.summary === "string" ? o.summary : stored.summary,
+    recommendation: typeof o.recommendation === "string" ? o.recommendation : stored.recommendation,
+    key_considerations: Array.isArray(o.key_considerations)
+      ? (o.key_considerations as unknown[]).filter((x): x is string => typeof x === "string")
+      : stored.key_considerations,
+    next_steps: Array.isArray(o.next_steps)
+      ? (o.next_steps as unknown[]).filter((x): x is string => typeof x === "string")
+      : stored.next_steps,
+    custom_sections: customOk ? (sections as DecisionBrief["custom_sections"]) : stored.custom_sections,
+  };
 }
 
 function formatUnifiedBriefForPrompt(b: DecisionBrief): string {
@@ -87,6 +121,18 @@ Rules:
 - If source material was truncated (note in the raw section), say so honestly.
 - Do not browse the web or use tools. Markdown is fine.
 
+## Structured reply (required)
+
+Your response must follow the enforced JSON schema. Put your user-facing answer in **message** (GitHub-flavored markdown).
+
+**Persisting edits** — only when the user clearly asks to add, remove, rewrite, or replace parts of the **stored** Unified Brief (e.g. “append two next steps about legal review”, “replace key considerations with …”):
+
+- **next_steps_action** / **key_considerations_action**: use **none** unless they asked to change those lists (use **[]** for values). **append** = add **values** to the current list (avoid near-duplicates). **replace** = **values** is the **full** new non-empty list.
+- **summary_action**, **recommendation_action**, **title_action**: **none** and empty **\*_text** = no change. **replace** = corresponding **\*_text** is the full new content (non-empty).
+- **custom_sections_action**: **none** with **custom_sections** **[]**. **replace** = **custom_sections** is the full new appendix list (≤3 items; **[]** clears appendices).
+
+When in doubt, use **none** for every action and answer only in **message** (no persistence).
+
 ## Unified Brief
 
 ${briefBlock}
@@ -131,8 +177,9 @@ function providerConfigError(provider: LLMProviderName): { status: number; body:
 
 /**
  * POST /api/decision/run/unified-brief-chat
- * Body: { run_id, llm_provider?: "anthropic"|"openai"|"gemini", messages?, newMessage }
- * Persists turns on unified_brief_chat_by_provider (and mirrors anthropic to unified_brief_chat_messages for legacy readers).
+ * Body: { run_id, llm_provider?, messages?, newMessage, unified_brief_override?: DecisionBrief }
+ * Optional `unified_brief_override` is merged onto the stored Unified Brief for this turn’s context. If the model
+ * returns structured persist actions, **decision_brief_best_of_worlds** may be updated and saved on this run.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   let activeChatProvider: LLMProviderName = "anthropic";
@@ -142,6 +189,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       llm_provider?: string;
       messages?: { role: "user" | "assistant"; content: string }[];
       newMessage?: string;
+      unified_brief_override?: unknown;
     };
 
     const run_id = typeof body.run_id === "string" ? body.run_id.trim() : "";
@@ -166,13 +214,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Run not found" }, { status: 404 });
     }
 
-    const brief = run.decision_brief_best_of_worlds;
-    if (!brief) {
+    const storedBrief = run.decision_brief_best_of_worlds;
+    if (!storedBrief) {
       return NextResponse.json(
         { error: "Generate a Unified Brief on this page before starting chat." },
         { status: 400 }
       );
     }
+
+    const brief = briefForChatFromOverride(body.unified_brief_override, storedBrief);
 
     const systemContent = await buildUnifiedBriefChatSystemPrompt(run, brief, llm_provider);
     const priorFromDb = priorMessagesForProvider(run, llm_provider);
@@ -193,11 +243,50 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const client = getClient(llm_provider);
     const response = await client.run(chatMessages, {
+      schema: UNIFIED_BRIEF_CHAT_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
       temperature: 0.45,
-      maxTokens: 3072,
+      maxTokens: 8192,
     });
 
-    const assistantContent = (response.content ?? "").trim() || "I did not get a response—try again in a moment.";
+    let assistantContent = "";
+    let briefUpdated = false;
+    let decisionBriefBest = run.decision_brief_best_of_worlds as DecisionBrief;
+
+    const parsedCandidate =
+      response.parsed ??
+      (() => {
+        try {
+          const t = (response.content ?? "").trim();
+          if (t.startsWith("{")) return JSON.parse(t) as unknown;
+        } catch {
+          /* ignore */
+        }
+        return undefined;
+      })();
+
+    const structured = parseUnifiedBriefChatStructured(parsedCandidate);
+    if (structured) {
+      assistantContent =
+        structured.message.trim() || "I did not get a response—try again in a moment.";
+      const { nextBrief, changed } = applyUnifiedBriefStructuredToBrief(brief, structured);
+      if (changed) {
+        decisionBriefBest = nextBrief;
+        briefUpdated = true;
+      }
+    } else {
+      let raw = (response.content ?? "").trim();
+      assistantContent = raw || "I did not get a response—try again in a moment.";
+      if (raw.startsWith("{")) {
+        try {
+          const o = JSON.parse(raw) as Record<string, unknown>;
+          if (typeof o.message === "string" && o.message.trim()) {
+            assistantContent = o.message.trim();
+          }
+        } catch {
+          /* keep raw */
+        }
+      }
+    }
 
     const prior = priorFromDb;
     const updatedMessages = [...prior, { role: "user" as const, content: newMessage }, { role: "assistant" as const, content: assistantContent }];
@@ -216,6 +305,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const updated: DecisionRunResult = {
       ...run,
+      decision_brief_best_of_worlds: decisionBriefBest,
       unified_brief_chat_by_provider: nextByProvider,
       ...(llm_provider === "anthropic" ? { unified_brief_chat_messages: updatedMessages } : {}),
     };
@@ -224,6 +314,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       content: assistantContent,
       llm_provider,
+      brief_updated: briefUpdated,
+      ...(briefUpdated ? { decision_brief_best_of_worlds: decisionBriefBest } : {}),
       unified_brief_chat_by_provider: nextByProvider,
       unified_brief_chat_messages: nextByProvider.anthropic ?? run.unified_brief_chat_messages,
     });
