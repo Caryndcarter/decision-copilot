@@ -306,7 +306,7 @@ export function RunsClient({
             </div>
 
             {/* Unified brief footer — only show if >1 run or brief already exists */}
-            {(group.runs.length > 1 || group.hasUnifiedBrief) && group.unifiedBriefRunId && (
+            {(group.runs.length > 1 || group.hasUnifiedBrief) && (
               <div className="px-5 py-3 border-t border-zinc-100 bg-zinc-50/60 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-indigo-400 shrink-0">
@@ -321,7 +321,7 @@ export function RunsClient({
                   </span>
                 </div>
                 <Link
-                  href={`/run/best-of-worlds?run_id=${group.unifiedBriefRunId}`}
+                  href={`/run/best-of-worlds?decision_id=${encodeURIComponent(group.decision_id)}`}
                   className={`text-xs font-semibold transition-colors ${group.hasUnifiedBrief ? "text-indigo-600 hover:text-indigo-500" : "text-zinc-500 hover:text-indigo-600"}`}
                 >
                   {group.hasUnifiedBrief ? "View unified brief →" : "Generate unified brief →"}

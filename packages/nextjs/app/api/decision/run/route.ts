@@ -767,6 +767,7 @@ async function buildRerunPostureRun(
     llm_provider: provider,
     ...(decision_title ? { decision_title } : {}),
     ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
+    ...(sourceRun.user_id ? { user_id: sourceRun.user_id } : {}),
   };
 
   await insertRun(result);
@@ -881,6 +882,7 @@ async function handleRerunProvider(req: RerunProviderRequest): Promise<NextRespo
     llm_provider: provider,
     ...(phase.decision_title ? { decision_title: phase.decision_title } : {}),
     ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
+    ...(sourceRun.user_id ? { user_id: sourceRun.user_id } : {}),
   };
 
   await insertRun(result);

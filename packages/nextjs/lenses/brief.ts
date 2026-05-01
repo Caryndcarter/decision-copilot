@@ -821,7 +821,7 @@ function formatOneRunForBestOfWorlds(run: DecisionRunResult, maxChars: number): 
 }
 
 /**
- * Same textual merge payload passed into unified-brief synthesis (anchor intake + clarifications + every eligible run’s
+ * Same textual merge payload passed into unified-brief synthesis (primary intake + clarifications + every eligible run’s
  * lenses and per-run brief + merged research + merged variants). Excludes the “return JSON brief” instruction.
  * Used by unified-brief chat so Claude can attribute provider-specific detail beyond the final brief alone.
  */
@@ -843,7 +843,7 @@ export function buildBestOfWorldsSourceUserContent(anchorRun: DecisionRunResult,
   const clarBlock = formatClarifications(clar);
 
   const userParts: string[] = [
-    `## Decision context (anchor run)\n**Situation:** ${intake.situation}\n**Constraints:** ${intake.constraints}\n**Posture:** ${intake.posture}${intake.leaning_direction ? ` · Leaning toward: ${intake.leaning_direction}` : ""}`,
+    `## Decision context (intake snapshot)\n**Situation:** ${intake.situation}\n**Constraints:** ${intake.constraints}\n**Posture:** ${intake.posture}${intake.leaning_direction ? ` · Leaning toward: ${intake.leaning_direction}` : ""}`,
   ];
   if (intake.knowns_assumptions?.trim()) userParts.push(`**Knowns/assumptions:** ${intake.knowns_assumptions}`);
   if (intake.unknowns?.trim()) userParts.push(`**Unknowns:** ${intake.unknowns}`);
@@ -858,7 +858,7 @@ function buildBestOfWorldsBriefMessages(anchorRun: DecisionRunResult, allRuns: D
   const systemPrompt = `You are an expert decision coach (Anthropic Claude). Produce ONE structured decision brief that captures the **best ideas across all inputs** below.
 
 **What you receive**
-1) Shared **decision context** (anchor) and clarification answers from the run the user opened.
+1) Shared **decision context** (intake + clarifications from the storage run for this decision’s unified brief).
 2) **Every AI run** on this decision (different providers and/or postures), each with lens analyses and optional standard brief. Some runs may still be **in-flight or awaiting clarification**—treat their text as provisional when status says so.
 3) **All research** the user ran (merged from every run).
 4) **All saved variants** (alternate brief formats) from every run.
@@ -886,7 +886,7 @@ Return only structured JSON matching the schema (title, summary, recommendation,
 
 /**
  * One Anthropic-generated brief merging all runs (all providers/postures), all research, and all variants.
- * Caller stores on `decision_brief_best_of_worlds` on the anchor run.
+ * Caller stores on `decision_brief_best_of_worlds` on the chosen storage run for the decision.
  */
 export async function runBestOfWorldsBriefSynthesis(
   anchorRun: DecisionRunResult,

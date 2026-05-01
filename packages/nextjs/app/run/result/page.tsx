@@ -344,7 +344,7 @@ function RunResultContent() {
             </Link>
             {!activeVariantId && runHasAnalysisForUnifiedBrief(result) ? (
               <Link
-                href={`/run/best-of-worlds?run_id=${encodeURIComponent(result.run_id)}`}
+                href={`/run/best-of-worlds?decision_id=${encodeURIComponent(result.decision_id)}`}
                 title="One brief merging every provider run, research, and variants (Anthropic)"
                 className="inline-flex items-center rounded-lg border border-sky-600/80 bg-sky-950/40 px-3 py-1.5 text-sm font-medium text-sky-100 hover:bg-sky-900/60 hover:text-white transition-colors"
               >
