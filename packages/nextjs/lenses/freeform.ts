@@ -47,7 +47,7 @@ export function parseFreeformJsonFromLlm(content: string, parsed?: unknown): Rec
     return parsed as Record<string, unknown>;
   }
 
-  const text = content.trim();
+  const text = content.replace(/^\uFEFF/, "").trim();
   const chunks: string[] = [];
   for (const m of text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
     const inner = m[1]?.trim();
@@ -117,7 +117,8 @@ Analyze this decision. Respond with a single raw JSON object only — no text be
       ? { temperature: 0.7, maxTokens: 4096 }
       : provider === "gemini"
         ? { temperature: 0.45, maxTokens: 8192, preferJsonObject: true as const }
-        : { temperature: 0.7, maxTokens: 4096, preferJsonObject: true as const };
+        : // GPT‑5: reasoning + JSON share max_completion_tokens — give ample headroom for visible JSON.
+          { maxTokens: 16384, preferJsonObject: true as const };
 
   const response = await client.run(
     [
@@ -131,7 +132,13 @@ Analyze this decision. Respond with a single raw JSON object only — no text be
 
   return {
     output,
-    model: response.meta?.model ?? (provider === "openai" ? "gpt-4o" : provider === "gemini" ? "gemini-2.5-flash" : "claude"),
+    model:
+      response.meta?.model ??
+      (provider === "openai"
+        ? process.env.OPENAI_MODEL?.trim() || "gpt-5.5"
+        : provider === "gemini"
+          ? "gemini-2.5-flash"
+          : "claude"),
     generated_at: new Date().toISOString(),
     intake,
   };

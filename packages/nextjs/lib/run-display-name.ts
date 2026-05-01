@@ -122,9 +122,7 @@ export function decisionGroupTitleFromRuns(
     if (t) return truncateWords(t, maxLen);
   }
 
-  const situationLine = firstSituationLine(sorted[0]?.intake?.situation ?? "");
-  if (situationLine) return truncateWords(situationLine, maxLen);
-
+  /** Demo labels and brief-backed titles via `runHeadline`; freeform uses intake situation, not model JSON (recommendations read like nonsense when truncated). */
   return runHeadline(sorted[0], { maxLen });
 }
 

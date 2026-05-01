@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { auth } from "@/auth";
 
-// Extend timeout for LLM-heavy operations (lenses + brief synthesis)
-export const maxDuration = 60; // seconds
+// Extend timeout for LLM-heavy operations (lenses + brief synthesis).
+// "All providers" runs three full pipelines in parallel — allow extra wall-clock time.
+export const maxDuration = 120; // seconds
 import type {
   DecisionIntake,
   Clarification,
@@ -22,7 +23,7 @@ import { runReversibilityLens } from "@/lenses/reversibility";
 import { runPeopleLens } from "@/lenses/people";
 import { runBriefSynthesis, type BriefSynthesisPromptOptions } from "@/lenses/brief";
 import { BRIEF_PROFILE_IS_DELETE } from "@/lib/brief-profile";
-import { runDecisionTitle } from "@/lenses/decision-title";
+import { runDecisionTitle, runFreeformCardTitle } from "@/lenses/decision-title";
 import { runFreeformAnalysis } from "@/lenses/freeform";
 import { getRun, getRunsByDecisionId, insertRun, replaceRun, deleteRun } from "@/lib/db/runs";
 
@@ -793,6 +794,12 @@ async function buildFreeformSiblingRun(
   provider: LLMProviderName
 ): Promise<DecisionRunResult> {
   const freeform = await runFreeformAnalysis(newIntake, provider);
+  let decision_title: string | undefined;
+  try {
+    decision_title = await runFreeformCardTitle(newIntake, freeform.output, provider);
+  } catch (e) {
+    console.warn("[rerun_freeform] card title failed", e);
+  }
   const newRunId = randomUUID();
   const result: DecisionRunResult = {
     decision_id: sourceRun.decision_id,
@@ -807,6 +814,7 @@ async function buildFreeformSiblingRun(
     freeform_output: freeform.output,
     freeform_model: freeform.model,
     freeform_generated_at: freeform.generated_at,
+    ...(decision_title ? { decision_title } : {}),
     ...(sourceRun.demo_scenario_id ? { demo_scenario_id: sourceRun.demo_scenario_id } : {}),
     ...(sourceRun.user_id ? { user_id: sourceRun.user_id } : {}),
   };

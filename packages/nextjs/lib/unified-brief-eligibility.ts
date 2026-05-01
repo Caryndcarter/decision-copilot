@@ -34,6 +34,10 @@ export function runHasMergeableFinalAnalysis(run: DecisionRunResult): boolean {
 
 /** Matches server eligibility for the unified (all-runs) brief API. */
 export function runHasAnalysisForUnifiedBrief(run: DecisionRunResult): boolean {
+  const ff = run.freeform_output;
+  if (ff && typeof ff === "object" && !Array.isArray(ff) && Object.keys(ff).length > 0) {
+    return true;
+  }
   return (
     (run.lens_outputs?.length ?? 0) > 0 ||
     (run.lens_outputs_first_draft?.length ?? 0) > 0 ||

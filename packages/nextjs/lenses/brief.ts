@@ -795,6 +795,14 @@ function formatOneRunForBestOfWorlds(run: DecisionRunResult, maxChars: number): 
     `## Run: ${runProviderLabel(run.llm_provider)} · ${runPostureLabel(run.intake.posture)}\n**run_id:** ${run.run_id}\n**status:** ${run.status}${draftHint}`
   );
   lines.push("\n### Lens analysis\n" + (lenses.length ? formatLensOutputs(lenses) : "(none)"));
+  if (run.freeform_output && typeof run.freeform_output === "object" && !Array.isArray(run.freeform_output)) {
+    let raw = JSON.stringify(run.freeform_output);
+    const ffBudget = Math.min(14000, Math.max(2000, Math.floor(maxChars * 0.75)));
+    if (raw.length > ffBudget) {
+      raw = raw.slice(0, ffBudget - 1).replace(/\s+\S*$/, "") + "…";
+    }
+    lines.push("\n### Free-form analysis (model-chosen JSON)\n" + raw);
+  }
   if (brief) {
     lines.push("\n### Decision brief (this run)");
     if (brief.summary) lines.push("Summary: " + truncateForPrompt(brief.summary, 900));
@@ -859,7 +867,7 @@ function buildBestOfWorldsBriefMessages(anchorRun: DecisionRunResult, allRuns: D
 
 **What you receive**
 1) Shared **decision context** (intake + clarifications from the storage run for this decision’s unified brief).
-2) **Every AI run** on this decision (different providers and/or postures), each with lens analyses and optional standard brief. Some runs may still be **in-flight or awaiting clarification**—treat their text as provisional when status says so.
+2) **Every AI run** on this decision (different providers and/or postures). Each run has **three-lens analysis** and/or a **standard brief**, or **free-form JSON** (one structured object per provider with model-chosen sections). Some runs may still be **in-flight or awaiting clarification**—treat their text as provisional when status says so.
 3) **All research** the user ran (merged from every run).
 4) **All saved variants** (alternate brief formats) from every run.
 

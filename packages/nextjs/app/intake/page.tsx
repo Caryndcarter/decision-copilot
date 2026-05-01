@@ -310,7 +310,11 @@ export default function IntakePage() {
       const res = await fetch("/api/decision/run/freeform", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intake, llm_provider: llmProvider }),
+        body: JSON.stringify({
+          intake,
+          llm_provider: llmProvider,
+          ...(demoScenarioId ? { demo_scenario_id: demoScenarioId } : {}),
+        }),
       });
       const data = await res.json() as
         | {

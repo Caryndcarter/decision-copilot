@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { auth } from "@/auth";
-import type { DecisionIntake, DecisionRunResult, LLMProviderName } from "@/types/decision";
+import {
+  parseDemoScenarioId,
+  type DecisionIntake,
+  type DecisionRunResult,
+  type DemoScenarioId,
+  type LLMProviderName,
+} from "@/types/decision";
+import { runFreeformCardTitle } from "@/lenses/decision-title";
 import { runFreeformAnalysis } from "@/lenses/freeform";
 import { insertRun } from "@/lib/db/runs";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 function isValidPosture(p: string): p is DecisionIntake["posture"] {
   return ["explore", "pressure_test", "surface_risks", "generate_alternatives"].includes(p);
@@ -20,8 +27,10 @@ function buildFreeformRunRecord(params: {
   user_id: string;
   provider: LLMProviderName;
   freeform: Awaited<ReturnType<typeof runFreeformAnalysis>>;
+  demo_scenario_id?: DemoScenarioId;
+  decision_title?: string;
 }): DecisionRunResult {
-  const { intake, user_id, provider, freeform } = params;
+  const { intake, user_id, provider, freeform, demo_scenario_id, decision_title } = params;
   return {
     decision_id: intake.decision_id,
     run_id: randomUUID(),
@@ -36,7 +45,34 @@ function buildFreeformRunRecord(params: {
     freeform_model: freeform.model,
     freeform_generated_at: freeform.generated_at,
     user_id,
+    ...(demo_scenario_id ? { demo_scenario_id } : {}),
+    ...(decision_title ? { decision_title } : {}),
   };
+}
+
+async function persistFreeformRun(
+  intake: DecisionIntake,
+  user_id: string,
+  provider: LLMProviderName,
+  freeformResult: Awaited<ReturnType<typeof runFreeformAnalysis>>,
+  demo_scenario_id: DemoScenarioId | undefined
+): Promise<DecisionRunResult> {
+  let decision_title: string | undefined;
+  try {
+    decision_title = await runFreeformCardTitle(intake, freeformResult.output, provider);
+  } catch (e) {
+    console.warn("[freeform] card title failed", e);
+  }
+  const run = buildFreeformRunRecord({
+    intake,
+    user_id,
+    provider,
+    freeform: freeformResult,
+    demo_scenario_id,
+    decision_title,
+  });
+  await insertRun(run);
+  return run;
 }
 
 export async function POST(request: NextRequest) {
@@ -49,9 +85,11 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       intake: Omit<DecisionIntake, "decision_id">;
       llm_provider?: LLMProviderName | "all";
+      demo_scenario_id?: string;
     };
     const raw = body.intake;
     const requested = body.llm_provider ?? "anthropic";
+    const demo_scenario_id = parseDemoScenarioId(body.demo_scenario_id);
 
     if (!raw?.situation?.trim()) {
       return NextResponse.json({ error: "situation is required" }, { status: 400 });
@@ -75,8 +113,7 @@ export async function POST(request: NextRequest) {
       const runs: DecisionRunResult[] = [];
       for (const provider of providers) {
         const freeformResult = await runFreeformAnalysis(intake, provider);
-        const run = buildFreeformRunRecord({ intake, user_id, provider, freeform: freeformResult });
-        await insertRun(run);
+        const run = await persistFreeformRun(intake, user_id, provider, freeformResult, demo_scenario_id);
         runs.push(run);
       }
       return NextResponse.json({
@@ -91,8 +128,7 @@ export async function POST(request: NextRequest) {
     }
 
     const freeformResult = await runFreeformAnalysis(intake, requested);
-    const run = buildFreeformRunRecord({ intake, user_id, provider: requested, freeform: freeformResult });
-    await insertRun(run);
+    const run = await persistFreeformRun(intake, user_id, requested, freeformResult, demo_scenario_id);
 
     return NextResponse.json({
       run_id: run.run_id,
