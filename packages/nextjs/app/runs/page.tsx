@@ -8,6 +8,7 @@ import { SessionNav } from "@/app/components/session-nav";
 import { RunsClient } from "./runs-client";
 import type { DecisionRunResult } from "@/types/decision";
 import type { DecisionGroup } from "./runs-client";
+import { decisionGroupTitleFromRuns } from "@/lib/run-display-name";
 
 type RunWithMeta = DecisionRunResult & { createdAt?: Date | string };
 
@@ -19,8 +20,8 @@ function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
     if (!map.has(id)) {
       map.set(id, {
         decision_id: id,
-        title: run.decision_title || "",
-        situation: run.intake?.situation || "",
+        title: "",
+        situation: "",
         latestAt: run.createdAt ? new Date(run.createdAt) : new Date(0),
         runs: [],
         hasUnifiedBrief: false,
@@ -28,7 +29,6 @@ function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
       });
     }
     const group = map.get(id)!;
-    if (!group.title && run.decision_title) group.title = run.decision_title;
     const runDate = run.createdAt ? new Date(run.createdAt) : new Date(0);
     if (runDate > group.latestAt) group.latestAt = runDate;
     // Track unified brief: prefer the run that already has one
@@ -54,6 +54,14 @@ function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
       const db = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return db - da;
     });
+    const decisionRuns = runs.filter((r) => r.decision_id === group.decision_id);
+    group.title = decisionGroupTitleFromRuns(decisionRuns);
+    const sortedByNewest = [...decisionRuns].sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
+    group.situation = sortedByNewest[0]?.intake?.situation ?? "";
   }
 
   return Array.from(map.values()).sort((a, b) => b.latestAt.getTime() - a.latestAt.getTime());

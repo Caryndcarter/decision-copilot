@@ -20,7 +20,8 @@ export function runHasPublishedNonStubBrief(run: DecisionRunResult): boolean {
  * post-clarification first-draft brief (some DB rows never copied brief onto `decision_brief`).
  */
 export function runHasMergeableFinalAnalysis(run: DecisionRunResult): boolean {
-  const s = run.status ?? "";
+  /** Mongo / older clients sometimes drift on casing or whitespace. */
+  const s = String(run.status ?? "").trim().toLowerCase();
   if (s === "complete" || s === "pending_brief") return true;
   if (runHasPublishedNonStubBrief(run)) return true;
   const fd = run.decision_brief_first_draft;

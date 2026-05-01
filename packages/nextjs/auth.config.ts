@@ -1,9 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
 
-/**
- * Edge-compatible auth config — no Node.js imports (no mongodb, no bcrypt).
- * Used by proxy.ts (middleware). Full auth.ts extends this with the adapter + provider.
- */
 export const authConfig: NextAuthConfig = {
   pages: {
     signIn: "/auth/signin",

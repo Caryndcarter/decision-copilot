@@ -1,13 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LogoLockup } from "@/app/components/logo-icon";
 import type { DecisionRunResult } from "@/types/decision";
 import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
 import { listIncompleteRunsForBestOfWorlds } from "@/lib/best-of-worlds-incomplete";
-import { runHeadline, runShortChromeLabel } from "@/lib/run-display-name";
+import { pickPersistRunForUnifiedBrief } from "@/lib/unified-brief-persist-run";
+import { decisionGroupTitleFromRuns } from "@/lib/run-display-name";
 import { UnifiedBriefChat } from "../unified-brief-chat";
 import { SessionNav } from "@/app/components/session-nav";
 
@@ -19,7 +20,7 @@ const UNIFIED_BRIEF_GENERATING_STEPS = [
   "Merging lens analyses and briefs…",
   "Pulling in research and saved variants…",
   "Building the consolidated prompt for Anthropic…",
-  "Synthesizing your unified brief…",
+  "Synthesizing your Unified Brief…",
   "Shaping recommendation and next steps…",
   "Almost there…",
 ];
@@ -32,20 +33,28 @@ function formatBriefDate(iso: string): string {
   }
 }
 
-/** Reads `run_id` from the URL and remounts the inner page when it changes so state never leaks between runs. */
+/** Reads `decision_id` and/or `run_id` from the URL; remounts when either changes. */
 function UnifiedBriefShell() {
   const searchParams = useSearchParams();
   const runId = searchParams.get("run_id")?.trim() ?? "";
-  return <UnifiedBriefPageInner key={runId || "__missing__"} runId={runId} />;
+  const decisionId = searchParams.get("decision_id")?.trim() ?? "";
+  return (
+    <UnifiedBriefPageInner
+      key={decisionId || runId ? `${decisionId}|${runId}` : "__missing__"}
+      runId={runId}
+      decisionId={decisionId}
+    />
+  );
 }
 
-function UnifiedBriefPageInner({ runId }: { runId: string }) {
+function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionId: string }) {
   /** Only `load()` bumps this — so refresh is not cancelled by starting/finishing a unified-brief POST. */
   const loadSeqRef = useRef(0);
   /** Only `handleRegenerate()` bumps this — so two Generate clicks don't apply stale responses. */
   const regenSeqRef = useRef(0);
 
-  const [anchor, setAnchor] = useState<DecisionRunResult | null>(null);
+  /** Storage run for this decision (Unified Brief + chat live here); headline is still decision-level. */
+  const [persistRun, setPersistRun] = useState<DecisionRunResult | null>(null);
   const [allRuns, setAllRuns] = useState<DecisionRunResult[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -54,7 +63,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
   /** Shown after successful refresh/load so “Refresh data” visibly did work even when data looks unchanged. */
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
-  const incomplete = listIncompleteRunsForBestOfWorlds(allRuns, runId || undefined);
+  const incomplete = listIncompleteRunsForBestOfWorlds(allRuns);
 
   useEffect(() => {
     if (!generating) return;
@@ -65,55 +74,81 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
   }, [generating]);
 
   const load = useCallback(async () => {
-    if (!runId) {
+    if (!runId && !decisionId) {
       loadSeqRef.current += 1;
-      setLoadError("Missing link to this decision. Open Unified brief from Chat or your decision analysis.");
-      setAnchor(null);
+      setLoadError(
+        "Missing decision in the URL. Use ?decision_id=… from My Decisions, or open Unified Brief from Chat or an analysis page."
+      );
+      setPersistRun(null);
       setAllRuns([]);
       return;
     }
     const seq = ++loadSeqRef.current;
     setLoadError(null);
     try {
-      const res = await fetch(`/api/decision/run?run_id=${encodeURIComponent(runId)}`, { cache: "no-store" });
-      const data = await res.json();
-      if (seq !== loadSeqRef.current) return;
-      if (!res.ok) {
-        setLoadError(data.error || "Failed to load decision");
-        setAnchor(null);
+      let runs: DecisionRunResult[] = [];
+      if (decisionId) {
+        const listRes = await fetch(`/api/decision/run?decision_id=${encodeURIComponent(decisionId)}`, {
+          cache: "no-store",
+        });
+        const listData = await listRes.json();
+        if (seq !== loadSeqRef.current) return;
+        if (!listRes.ok || !Array.isArray(listData.runs)) {
+          setLoadError(listData.error || "Failed to load decision runs");
+          setPersistRun(null);
+          setAllRuns([]);
+          return;
+        }
+        runs = listData.runs as DecisionRunResult[];
+      } else {
+        const res = await fetch(`/api/decision/run?run_id=${encodeURIComponent(runId)}`, { cache: "no-store" });
+        const data = await res.json();
+        if (seq !== loadSeqRef.current) return;
+        if (!res.ok) {
+          setLoadError(data.error || "Failed to load decision");
+          setPersistRun(null);
+          setAllRuns([]);
+          return;
+        }
+        const r = data as DecisionRunResult;
+        const listRes = await fetch(`/api/decision/run?decision_id=${encodeURIComponent(r.decision_id)}`, {
+          cache: "no-store",
+        });
+        const listData = await listRes.json();
+        if (seq !== loadSeqRef.current) return;
+        if (listRes.ok && Array.isArray(listData.runs)) {
+          runs = listData.runs as DecisionRunResult[];
+        } else {
+          runs = [r];
+        }
+      }
+      const picked = pickPersistRunForUnifiedBrief(runs);
+      if (!picked) {
+        setLoadError("No runs found for this decision.");
+        setPersistRun(null);
         setAllRuns([]);
         return;
       }
-      const r = data as DecisionRunResult;
-      setAnchor(r);
+      setPersistRun(picked);
+      setAllRuns(runs);
       if (typeof window !== "undefined") {
-        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(r));
-      }
-      const listRes = await fetch(`/api/decision/run?decision_id=${encodeURIComponent(r.decision_id)}`, {
-        cache: "no-store",
-      });
-      const listData = await listRes.json();
-      if (seq !== loadSeqRef.current) return;
-      if (listRes.ok && Array.isArray(listData.runs)) {
-        setAllRuns(listData.runs as DecisionRunResult[]);
-      } else {
-        setAllRuns([r]);
+        sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(picked));
       }
       setLastSyncedAt(Date.now());
     } catch {
       if (seq !== loadSeqRef.current) return;
       setLoadError("Failed to load decision");
-      setAnchor(null);
+      setPersistRun(null);
       setAllRuns([]);
     }
-  }, [runId]);
+  }, [runId, decisionId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   async function handleRegenerate() {
-    if (!runId) return;
+    if (!runId && !decisionId) return;
     const regenSeq = ++regenSeqRef.current;
     setGenError(null);
     setGeneratingStep(0);
@@ -122,7 +157,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
       const res = await fetch("/api/decision/run/best-of-worlds-brief", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_id: runId }),
+        body: JSON.stringify(decisionId ? { decision_id: decisionId } : { run_id: runId }),
       });
       const data = await res.json();
       if (regenSeq !== regenSeqRef.current) return;
@@ -131,7 +166,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
         return;
       }
       const next = data.run as DecisionRunResult;
-      setAnchor(next);
+      setPersistRun(next);
       if (typeof window !== "undefined") {
         sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
       }
@@ -147,11 +182,8 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
 
   const showIncomplete = incomplete.length > 0;
   const rows = incomplete;
-  const brief = anchor?.decision_brief_best_of_worlds;
-  const unifiedChatInitial = useMemo(
-    () => anchor?.unified_brief_chat_messages ?? [],
-    [anchor?.run_id, anchor?.unified_brief_chat_messages]
-  );
+  const brief = persistRun?.decision_brief_best_of_worlds;
+  const navRunId = persistRun?.run_id ?? (runId || "");
 
   return (
     <main className="min-h-screen bg-zinc-50">
@@ -163,20 +195,20 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
             </Link>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
-            {runId ? (
+            {navRunId ? (
               <>
                 <Link
-                  href={`/run/chat?run_id=${encodeURIComponent(runId)}`}
+                  href={`/run/chat?run_id=${encodeURIComponent(navRunId)}`}
                   className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
                 >
                   Chat
                 </Link>
                 <Link
-                  href={`/run/result?run_id=${encodeURIComponent(runId)}`}
-                  title="This run only: risk, reversibility, people lenses and the standard decision brief—not the unified multi-provider brief."
+                  href={`/run/result?run_id=${encodeURIComponent(navRunId)}`}
+                  title="This run only: risk, reversibility, people lenses and a single decision brief—not the unified multi-provider brief."
                   className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
                 >
-                  Standard brief & lenses
+                  Single brief
                 </Link>
               </>
             ) : null}
@@ -192,7 +224,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
       </nav>
 
       <div className="mx-auto max-w-7xl px-6 py-8">
-        <h1 className="text-2xl font-semibold text-zinc-900 print:hidden">Unified brief</h1>
+        <h1 className="text-2xl font-semibold text-zinc-900 print:hidden">Unified Brief</h1>
         <p className="mt-2 text-sm text-zinc-600 print:hidden">
           One Anthropic brief that merges the strongest ideas from every provider and posture on this decision, plus all
           research and saved variants. Regenerate whenever your inputs change.
@@ -202,16 +234,21 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
           <p className="mt-6 text-sm text-red-600 print:hidden">{loadError}</p>
         )}
 
-        {runId && !anchor && !loadError ? (
-          <p className="mt-6 text-sm text-zinc-500 print:hidden">Loading this run…</p>
+        {(runId || decisionId) && !persistRun && !loadError ? (
+          <p className="mt-6 text-sm text-zinc-500 print:hidden">Loading decision…</p>
         ) : null}
 
-        {anchor && !loadError && (
+        {persistRun && !loadError && (
           <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_440px]">
             <div className="min-w-0">
-              <p className="text-sm text-zinc-700 print:mb-2">
-                <span className="font-medium text-zinc-900">Anchor run:</span> {runShortChromeLabel(anchor)}
-              </p>
+              <div className="text-sm text-zinc-700 print:mb-2 space-y-1">
+                <p className="text-base font-semibold text-zinc-900 leading-snug">
+                  {decisionGroupTitleFromRuns(allRuns.length > 0 ? allRuns : [persistRun])}
+                </p>
+                <p className="text-xs text-zinc-500 print:hidden">
+                  All provider and posture runs on this decision feed the brief above.
+                </p>
+              </div>
 
               {showIncomplete && (
                 <div
@@ -220,11 +257,11 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
                 >
                   <p className="font-semibold text-amber-900">Some analyses are not final yet</p>
                   <p className="mt-1 text-amber-900/90">
-                    This list uses one run per provider and posture (the most advanced copy). Older duplicate runs on
-                    the same decision are ignored so abandoned intakes do not look like active blockers. Like
-                    cross-provider comparison, the merge can use draft lens output when a line below is not in{" "}
+                    Each line is one canonical analysis lane (provider · posture · leaning): the most advanced run in
+                    that lane. Older duplicate runs on this decision are ignored. The Unified Brief still merges every
+                    posture and provider that has usable analysis; regenerate after lines below reach{" "}
                     <code className="rounded bg-amber-100/80 px-1">complete</code> or{" "}
-                    <code className="rounded bg-amber-100/80 px-1">pending_brief</code>—regenerate after they finish.
+                    <code className="rounded bg-amber-100/80 px-1">pending_brief</code> if you want the freshest merge.
                   </p>
                   <ul className="mt-2 list-inside list-disc space-y-1">
                     {rows.map((r) => (
@@ -281,7 +318,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
                     Refresh data
                   </button>
                   {lastSyncedAt != null ? (
-                    <span className="text-xs text-zinc-500" title="Last successful reload of this run and decision list">
+                    <span className="text-xs text-zinc-500" title="Last successful reload of this decision and its runs">
                       Updated {new Date(lastSyncedAt).toLocaleTimeString(undefined, { timeStyle: "short" })}
                     </span>
                   ) : null}
@@ -290,12 +327,9 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
                   type="button"
                   disabled={!brief || generating}
                   onClick={() => {
-                    if (!brief || !anchor) return;
+                    if (!brief || !persistRun) return;
                     const prev = document.title;
-                    const raw =
-                      (brief.title?.trim() && brief.title.trim() !== "Decision brief" ? brief.title.trim() : null) ??
-                      anchor.decision_title?.trim() ??
-                      runHeadline(anchor);
+                    const raw = decisionGroupTitleFromRuns(allRuns.length > 0 ? allRuns : [persistRun]);
                     document.title = `Unified Brief – ${raw}`;
                     window.addEventListener(
                       "afterprint",
@@ -383,7 +417,7 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
                 </article>
               ) : (
                 <p className="mt-8 text-sm text-zinc-600 print:hidden">
-                  No unified brief yet. Choose <span className="font-medium">Generate</span> to have Anthropic read
+                  No Unified Brief yet. Choose <span className="font-medium">Generate</span> to have Anthropic read
                   every run, all research, and all variants, then write one structured brief.
                 </p>
               )}
@@ -395,23 +429,31 @@ function UnifiedBriefPageInner({ runId }: { runId: string }) {
             >
               <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-                  <h2 className="text-base font-semibold text-slate-800">Discuss this unified brief</h2>
+                  <h2 className="text-base font-semibold text-slate-800">Discuss this Unified Brief</h2>
                   <p className="mt-1 text-sm text-slate-600">
-                    Claude sees the unified brief plus the same merged run, research, and variant inputs used to build
-                    it—so you can ask what each provider contributed. Chat is saved on this run.
+                    Choose Anthropic, OpenAI, or Gemini below. Each model sees the Unified Brief and the same merged
+                    inputs used to build it. The brief itself is always Anthropic-authored; other models are prompted to
+                    discuss that artifact honestly. Chat is saved per model on this decision.
                   </p>
                 </div>
                 <UnifiedBriefChat
-                  runId={runId}
+                  runId={navRunId}
                   unifiedBrief={brief}
-                  initialMessages={unifiedChatInitial}
+                  unifiedBriefChatByProvider={persistRun?.unified_brief_chat_by_provider}
+                  unifiedBriefChatMessagesLegacy={persistRun?.unified_brief_chat_messages}
                   showChromeHeader={false}
                   className="rounded-none border-0 shadow-none"
                   messagesMaxHeightClassName="max-h-[min(380px,45vh)] lg:max-h-[min(560px,calc(100vh-13rem))]"
-                  onMessagesUpdated={(msgs) => {
-                    setAnchor((a) => {
-                      if (!a) return a;
-                      const next = { ...a, unified_brief_chat_messages: msgs };
+                  onMessagesUpdated={(patch) => {
+                    setPersistRun((p) => {
+                      if (!p) return p;
+                      const next: typeof p = { ...p };
+                      if (patch.unified_brief_chat_by_provider !== undefined) {
+                        next.unified_brief_chat_by_provider = patch.unified_brief_chat_by_provider;
+                      }
+                      if (patch.unified_brief_chat_messages !== undefined) {
+                        next.unified_brief_chat_messages = patch.unified_brief_chat_messages;
+                      }
                       if (typeof window !== "undefined") {
                         sessionStorage.setItem(RUN_RESULT_KEY, JSON.stringify(next));
                       }
