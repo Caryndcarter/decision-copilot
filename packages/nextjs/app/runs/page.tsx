@@ -45,6 +45,7 @@ function groupByDecision(runs: RunWithMeta[]): DecisionGroup[] {
       llm_provider: run.llm_provider,
       intake: run.intake ? { posture: run.intake.posture } : undefined,
       createdAt: run.createdAt,
+      is_freeform: !!run.freeform_output,
     });
   }
 
@@ -123,7 +124,7 @@ export default async function RunsDashboard({
       {/* Page header */}
       <div className="border-b border-zinc-200 bg-white">
         <div className="mx-auto max-w-4xl px-6 py-8">
-          <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">My decisions</h1>
+          <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">My Decisions</h1>
           <p className="mt-1.5 text-sm text-zinc-500">
             {groups.length === 0
               ? "No decisions yet"

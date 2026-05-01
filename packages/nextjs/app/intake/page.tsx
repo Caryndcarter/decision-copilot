@@ -16,6 +16,13 @@ const SUBMITTING_STEPS = [
   "Preparing your brief…",
 ];
 
+const FREEFORM_STEPS = [
+  "Analyzing your decision…",
+  "Choosing a schema…",
+  "Structuring the analysis…",
+  "Almost there…",
+];
+
 const SUBMITTING_STEPS_ALL = [
   "Running all three providers simultaneously…",
   "Analyzing risks across providers…",
@@ -157,6 +164,8 @@ export default function IntakePage() {
   const [demoScenarioId, setDemoScenarioId] = useState<DemoScenarioId | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittingStep, setSubmittingStep] = useState(0);
+  const [freeformSubmitting, setFreeformSubmitting] = useState(false);
+  const [freeformStep, setFreeformStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const showLeaningDirection = posture === "pressure_test";
@@ -197,6 +206,14 @@ export default function IntakePage() {
     }, 3000);
     return () => clearInterval(interval);
   }, [submitting]);
+
+  useEffect(() => {
+    if (!freeformSubmitting) return;
+    const interval = setInterval(() => {
+      setFreeformStep((prev) => (prev + 1) % FREEFORM_STEPS.length);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [freeformSubmitting]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -262,6 +279,42 @@ export default function IntakePage() {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleFreeformSubmit() {
+    if (!situation.trim() || !constraints.trim()) {
+      setError("Situation and constraints are required.");
+      return;
+    }
+    setError(null);
+    setFreeformStep(0);
+    setFreeformSubmitting(true);
+    try {
+      const intake = {
+        situation: situation.trim(),
+        constraints: constraints.trim(),
+        posture,
+        ...(showLeaningDirection && leaningDirection.trim() ? { leaning_direction: leaningDirection.trim() } : {}),
+        ...(knownsAssumptions.trim() ? { knowns_assumptions: knownsAssumptions.trim() } : {}),
+        ...(unknowns.trim() ? { unknowns: unknowns.trim() } : {}),
+      };
+      const res = await fetch("/api/decision/run/freeform", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intake }),
+      });
+      const data = await res.json() as { error?: string; run_id?: string; decision_id?: string };
+      if (!res.ok) {
+        setError(data.error || `Request failed (${res.status})`);
+        return;
+      }
+      sessionStorage.setItem("freeformResult", JSON.stringify(data));
+      router.push(data.decision_id ? `/runs?new=${data.decision_id}` : "/runs");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setFreeformSubmitting(false);
     }
   }
 
@@ -437,10 +490,17 @@ export default function IntakePage() {
             </div>
           )}
 
-          <div className="pt-2">
+          {freeformSubmitting && (
+            <div className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800">
+              <p className="font-medium">{FREEFORM_STEPS[freeformStep]}</p>
+              <p className="mt-1 text-violet-600">Claude is choosing its own structure — this usually takes 5–15 seconds.</p>
+            </div>
+          )}
+
+          <div className="pt-2 space-y-2">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || freeformSubmitting}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {submitting ? (
@@ -452,7 +512,22 @@ export default function IntakePage() {
                   {(llmProvider === "all" ? SUBMITTING_STEPS_ALL : SUBMITTING_STEPS)[submittingStep]}
                 </>
               ) : (
-                "Submit"
+                "Run structured analysis"
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleFreeformSubmit}
+              disabled={submitting || freeformSubmitting}
+              className={`flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors ${freeformSubmitting ? "border-violet-600 bg-violet-600 text-white" : "border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100"}`}
+            >
+              {freeformSubmitting ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden />
+                  {FREEFORM_STEPS[freeformStep]}
+                </>
+              ) : (
+                "Try free-form schema (experimental) →"
               )}
             </button>
           </div>

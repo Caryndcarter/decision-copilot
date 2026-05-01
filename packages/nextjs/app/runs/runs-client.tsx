@@ -62,6 +62,14 @@ function PostureBadge({ posture }: { posture: string }) {
   );
 }
 
+function FreeformBadge() {
+  return (
+    <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-violet-50 text-violet-700">
+      Free-form
+    </span>
+  );
+}
+
 function ProviderBadge({ provider }: { provider: string }) {
   const colors: Record<string, string> = {
     openai: "bg-emerald-50 text-emerald-700",
@@ -111,6 +119,7 @@ export interface RunRow {
   llm_provider?: string;
   intake?: { posture?: string };
   createdAt?: Date | string;
+  is_freeform?: boolean;
 }
 
 export interface DecisionGroup {
@@ -282,9 +291,10 @@ export function RunsClient({
                     className={`flex items-center justify-between gap-3 px-5 py-3 group transition-opacity ${isDeletingRun ? "opacity-50" : ""}`}
                   >
                     <Link
-                      href={`/run/chat?run_id=${run.run_id}`}
+                      href={run.is_freeform ? `/run/freeform?run_id=${run.run_id}` : `/run/chat?run_id=${run.run_id}`}
                       className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1"
                     >
+                      {run.is_freeform && <FreeformBadge />}
                       {run.intake?.posture && <PostureBadge posture={run.intake.posture} />}
                       {run.llm_provider && <ProviderBadge provider={run.llm_provider} />}
                       <StatusBadge status={run.status} />
