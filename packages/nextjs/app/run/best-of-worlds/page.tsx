@@ -8,7 +8,7 @@ import type { DecisionRunResult } from "@/types/decision";
 import { ResearchMarkdown, ResearchMarkdownInline } from "../research-markdown";
 import { listIncompleteRunsForBestOfWorlds } from "@/lib/best-of-worlds-incomplete";
 import { pickPersistRunForUnifiedBrief } from "@/lib/unified-brief-persist-run";
-import { runHeadline } from "@/lib/run-display-name";
+import { decisionGroupTitleFromRuns } from "@/lib/run-display-name";
 import { UnifiedBriefChat } from "../unified-brief-chat";
 import { SessionNav } from "@/app/components/session-nav";
 
@@ -20,7 +20,7 @@ const UNIFIED_BRIEF_GENERATING_STEPS = [
   "Merging lens analyses and briefs…",
   "Pulling in research and saved variants…",
   "Building the consolidated prompt for Anthropic…",
-  "Synthesizing your unified brief…",
+  "Synthesizing your Unified Brief…",
   "Shaping recommendation and next steps…",
   "Almost there…",
 ];
@@ -53,7 +53,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
   /** Only `handleRegenerate()` bumps this — so two Generate clicks don't apply stale responses. */
   const regenSeqRef = useRef(0);
 
-  /** Storage run for this decision (unified brief + chat live here); headline is still decision-level. */
+  /** Storage run for this decision (Unified Brief + chat live here); headline is still decision-level. */
   const [persistRun, setPersistRun] = useState<DecisionRunResult | null>(null);
   const [allRuns, setAllRuns] = useState<DecisionRunResult[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -77,7 +77,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
     if (!runId && !decisionId) {
       loadSeqRef.current += 1;
       setLoadError(
-        "Missing decision in the URL. Use ?decision_id=… from My Decisions, or open Unified brief from Chat or an analysis page."
+        "Missing decision in the URL. Use ?decision_id=… from My Decisions, or open Unified Brief from Chat or an analysis page."
       );
       setPersistRun(null);
       setAllRuns([]);
@@ -224,7 +224,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
       </nav>
 
       <div className="mx-auto max-w-7xl px-6 py-8">
-        <h1 className="text-2xl font-semibold text-zinc-900 print:hidden">Unified brief</h1>
+        <h1 className="text-2xl font-semibold text-zinc-900 print:hidden">Unified Brief</h1>
         <p className="mt-2 text-sm text-zinc-600 print:hidden">
           One Anthropic brief that merges the strongest ideas from every provider and posture on this decision, plus all
           research and saved variants. Regenerate whenever your inputs change.
@@ -242,10 +242,8 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
           <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_440px]">
             <div className="min-w-0">
               <div className="text-sm text-zinc-700 print:mb-2 space-y-1">
-                <p>
-                  <span className="font-medium text-zinc-900">Decision</span>
-                  <span className="text-zinc-500"> — </span>
-                  <span className="text-zinc-800">{runHeadline(persistRun)}</span>
+                <p className="text-base font-semibold text-zinc-900 leading-snug">
+                  {decisionGroupTitleFromRuns(allRuns.length > 0 ? allRuns : [persistRun])}
                 </p>
                 <p className="text-xs text-zinc-500 print:hidden">
                   All provider and posture runs on this decision feed the brief above.
@@ -260,7 +258,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                   <p className="font-semibold text-amber-900">Some analyses are not final yet</p>
                   <p className="mt-1 text-amber-900/90">
                     Each line is one canonical analysis lane (provider · posture · leaning): the most advanced run in
-                    that lane. Older duplicate runs on this decision are ignored. The unified brief still merges every
+                    that lane. Older duplicate runs on this decision are ignored. The Unified Brief still merges every
                     posture and provider that has usable analysis; regenerate after lines below reach{" "}
                     <code className="rounded bg-amber-100/80 px-1">complete</code> or{" "}
                     <code className="rounded bg-amber-100/80 px-1">pending_brief</code> if you want the freshest merge.
@@ -331,10 +329,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                   onClick={() => {
                     if (!brief || !persistRun) return;
                     const prev = document.title;
-                    const raw =
-                      (brief.title?.trim() && brief.title.trim() !== "Decision brief" ? brief.title.trim() : null) ??
-                      persistRun.decision_title?.trim() ??
-                      runHeadline(persistRun);
+                    const raw = decisionGroupTitleFromRuns(allRuns.length > 0 ? allRuns : [persistRun]);
                     document.title = `Unified Brief – ${raw}`;
                     window.addEventListener(
                       "afterprint",
@@ -422,7 +417,7 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
                 </article>
               ) : (
                 <p className="mt-8 text-sm text-zinc-600 print:hidden">
-                  No unified brief yet. Choose <span className="font-medium">Generate</span> to have Anthropic read
+                  No Unified Brief yet. Choose <span className="font-medium">Generate</span> to have Anthropic read
                   every run, all research, and all variants, then write one structured brief.
                 </p>
               )}
@@ -434,9 +429,9 @@ function UnifiedBriefPageInner({ runId, decisionId }: { runId: string; decisionI
             >
               <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-                  <h2 className="text-base font-semibold text-slate-800">Discuss this unified brief</h2>
+                  <h2 className="text-base font-semibold text-slate-800">Discuss this Unified Brief</h2>
                   <p className="mt-1 text-sm text-slate-600">
-                    Choose Anthropic, OpenAI, or Gemini below. Each model sees the unified brief and the same merged
+                    Choose Anthropic, OpenAI, or Gemini below. Each model sees the Unified Brief and the same merged
                     inputs used to build it. The brief itself is always Anthropic-authored; other models are prompted to
                     discuss that artifact honestly. Chat is saved per model on this decision.
                   </p>

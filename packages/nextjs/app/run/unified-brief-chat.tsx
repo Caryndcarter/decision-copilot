@@ -43,7 +43,7 @@ export interface UnifiedBriefChatProps {
   /** Pre–per-provider threads: treated as the Anthropic thread when `by_provider.anthropic` is absent. */
   unifiedBriefChatMessagesLegacy?: DecisionRunResult["unified_brief_chat_messages"];
   onMessagesUpdated: (patch: UnifiedBriefChatPersistPatch) => void;
-  /** When false, omit the violet title strip (e.g. parent aside supplies a “Discuss” header). Default true. */
+  /** When false, omit the indigo title strip (e.g. parent aside supplies a “Discuss” header). Default true. */
   showChromeHeader?: boolean;
   /** Merged onto the root wrapper (e.g. `rounded-none border-0 shadow-none mt-0` in a sidebar card). */
   className?: string;
@@ -148,21 +148,21 @@ export function UnifiedBriefChat({
 
   return (
     <div
-      className={`rounded-xl border border-violet-200 bg-white shadow-sm overflow-hidden ${showChromeHeader ? "mt-10" : "mt-0"} ${className}`.trim()}
+      className={`rounded-xl border border-indigo-200 bg-white shadow-sm overflow-hidden ${showChromeHeader ? "mt-10" : "mt-0"} ${className}`.trim()}
     >
       {showChromeHeader ? (
-        <div className="border-b border-violet-100 bg-violet-50/80 px-4 py-3">
-          <h2 className="text-sm font-semibold text-violet-950">Chat about this brief</h2>
-          <p className="mt-1 text-xs leading-snug text-violet-900/85">
-            Pick a model below. Each one sees your unified brief and the same merged inputs. The unified brief itself is
+        <div className="border-b border-indigo-100 bg-indigo-50/80 px-4 py-3">
+          <h2 className="text-sm font-semibold text-indigo-950">Chat about this brief</h2>
+          <p className="mt-1 text-xs leading-snug text-indigo-950/85">
+            Pick a model below. Each one sees your Unified Brief and the same merged inputs. The Unified Brief itself is
             always written by Anthropic; other models discuss that artifact.{" "}
-            {disabled ? "Generate the unified brief on this page first to enable chat." : "History is saved per model."}
+            {disabled ? "Generate the Unified Brief on this page first to enable chat." : "History is saved per model."}
           </p>
         </div>
       ) : null}
 
-      <div className="border-b border-zinc-100 bg-zinc-50/90 px-4 py-2.5 print:hidden">
-        <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">Discuss with</p>
+      <div className="border-b border-indigo-100/80 bg-indigo-50/50 px-4 py-2.5 print:hidden">
+        <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-indigo-900/60">Discuss with</p>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chat model provider">
           {CHAT_PROVIDERS.map((p) => (
             <button
@@ -173,8 +173,8 @@ export function UnifiedBriefChat({
               aria-pressed={chatProvider === p}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 chatProvider === p
-                  ? "bg-violet-700 text-white shadow-sm"
-                  : "bg-white text-zinc-700 ring-1 ring-zinc-200 hover:bg-zinc-50"
+                  ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+                  : "border border-zinc-200 bg-white text-zinc-700 hover:border-indigo-200 hover:bg-indigo-50/80"
               } disabled:opacity-50`}
             >
               {providerLabel(p)}
@@ -186,7 +186,7 @@ export function UnifiedBriefChat({
       <div
         ref={listRef}
         className={`${messagesMaxHeightClassName} min-h-[180px] overflow-y-auto p-4 space-y-4`}
-        aria-label="Unified brief chat messages"
+        aria-label="Unified Brief chat messages"
       >
         {messages.length === 0 && !loading && !disabled && (
           <p className="text-sm text-zinc-500">
@@ -215,7 +215,7 @@ export function UnifiedBriefChat({
           <div className="flex justify-start">
             <div className="rounded-lg bg-zinc-100 px-3 py-2 text-sm text-zinc-600">
               <span
-                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-violet-400 border-t-transparent align-middle"
+                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-indigo-400 border-t-transparent align-middle"
                 aria-hidden
               />
               <span className="ml-2 align-middle">{thinkingLabel(chatProvider)}</span>
@@ -235,17 +235,17 @@ export function UnifiedBriefChat({
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={disabled ? "Generate a unified brief first…" : `Ask ${providerLabel(chatProvider)} about this unified brief…`}
+          placeholder={disabled ? "Generate a Unified Brief first…" : `Ask ${providerLabel(chatProvider)} about this Unified Brief…`}
           disabled={loading || disabled}
           rows={3}
-          className="w-full resize-y rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 placeholder-zinc-400 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 disabled:opacity-60"
-          aria-label="Message for unified brief chat"
+          className="w-full resize-y rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 placeholder-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60"
+          aria-label="Message for Unified Brief chat"
         />
         <div className="mt-3 flex justify-end">
           <button
             type="submit"
             disabled={loading || disabled || !input.trim()}
-            className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-violet-800 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 disabled:opacity-50"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
           >
             Send
           </button>

@@ -96,6 +96,38 @@ function firstSituationLine(situation: string): string {
   return line.trim();
 }
 
+function runCreatedMs(r: DecisionRunResult): number {
+  const ext = r as { createdAt?: string | Date };
+  if (!ext.createdAt) return 0;
+  if (typeof ext.createdAt === "string") return Date.parse(ext.createdAt) || 0;
+  return ext.createdAt.getTime();
+}
+
+/**
+ * Decision row title aligned with **My Decisions**: first non-empty `decision_title` across runs
+ * (newest-first order), else first line of the **newest** run’s situation, else `runHeadline` on that run.
+ * Use this anywhere a decision is labeled without posture/provider (Unified Brief, dashboard cards).
+ */
+export function decisionGroupTitleFromRuns(
+  runs: DecisionRunResult[],
+  options?: { maxLen?: number }
+): string {
+  const maxLen = options?.maxLen ?? 80;
+  if (!runs.length) return "Untitled decision";
+
+  const sorted = [...runs].sort((a, b) => runCreatedMs(b) - runCreatedMs(a));
+
+  for (const run of sorted) {
+    const t = run.decision_title?.trim();
+    if (t) return truncateWords(t, maxLen);
+  }
+
+  const situationLine = firstSituationLine(sorted[0]?.intake?.situation ?? "");
+  if (situationLine) return truncateWords(situationLine, maxLen);
+
+  return runHeadline(sorted[0], { maxLen });
+}
+
 function isStubBrief(b: DecisionBrief): boolean {
   return (
     b.summary === "Pending implementation" &&

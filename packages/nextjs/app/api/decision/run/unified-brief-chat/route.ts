@@ -19,7 +19,7 @@ function truncate(s: string, max: number): string {
 
 function formatUnifiedBriefForPrompt(b: DecisionBrief): string {
   const lines: string[] = [];
-  lines.push(`# ${b.title || "Unified decision brief"}`);
+  lines.push(`# ${b.title || "Unified Brief"}`);
   if (b.generated_at) lines.push(`Generated (ISO): ${b.generated_at}`);
   lines.push("\n## Summary\n" + truncate(b.summary ?? "", 6000));
   lines.push("\n## Recommendation\n" + truncate(b.recommendation ?? "", 2500));
@@ -79,26 +79,26 @@ async function buildUnifiedBriefChatSystemPrompt(
 
   const sharedLayers = `You have two layers of context:
 
-1. **Unified brief** — the executive synthesis. This is the primary “what we recommend” view.
-2. **Raw synthesis inputs** — the **same merged payload** used to generate that brief: decision intake/clarifications (from the storage run), each **Run: {Provider} · {Posture}** block with lens extracts and that run’s brief excerpts, plus merged research and variants. When the user asks what **Gemini**, **OpenAI**, or **Anthropic** contributed specifically, or wants wording / framing from a given model, **quote or paraphrase from the matching run block** and name the provider · posture from the heading. If something only appears in a run block and not in the unified brief, say so explicitly.
+1. **Unified Brief** — the executive synthesis. This is the primary “what we recommend” view.
+2. **Raw synthesis inputs** — the **same merged payload** used to generate that brief: decision intake/clarifications (from the storage run), each **Run: {Provider} · {Posture}** block with lens extracts and that run’s brief excerpts, plus merged research and variants. When the user asks what **Gemini**, **OpenAI**, or **Anthropic** contributed specifically, or wants wording / framing from a given model, **quote or paraphrase from the matching run block** and name the provider · posture from the heading. If something only appears in a run block and not in the Unified Brief, say so explicitly.
 
 Rules:
-- Prefer the **raw run blocks** for provider-specific nuance; use the **unified brief** for the consolidated recommendation unless the question is about synthesis choices or omissions.
+- Prefer the **raw run blocks** for provider-specific nuance; use the **Unified Brief** for the consolidated recommendation unless the question is about synthesis choices or omissions.
 - If source material was truncated (note in the raw section), say so honestly.
 - Do not browse the web or use tools. Markdown is fine.
 
-## Unified brief
+## Unified Brief
 
 ${briefBlock}
 
 ---
 
-## Raw inputs used to create the unified brief (same construction as synthesis)
+## Raw inputs used to create the Unified Brief (same construction as synthesis)
 
 ${source}`;
 
   if (chatProvider === "anthropic") {
-    return `You are Claude (Anthropic). The user is discussing their **unified decision brief** (first section below) that was produced by merging every eligible provider/posture run, research, and variants on this decision, then synthesized with Anthropic’s model as the unified brief author.
+    return `You are Claude (Anthropic). The user is discussing their **Unified Brief** (first section below) that was produced by merging every eligible provider/posture run, research, and variants on this decision, then synthesized with Anthropic’s model as the Unified Brief author.
 
 ${sharedLayers}`;
   }
@@ -108,9 +108,9 @@ ${sharedLayers}`;
       ? "You are ChatGPT (OpenAI)."
       : "You are Gemini (Google).";
 
-  return `${youAre} The user is discussing a **unified decision brief** shown below.
+  return `${youAre} The user is discussing a **Unified Brief** shown below.
 
-**Authorship (critical):** That unified brief text was **written / synthesized by Anthropic’s Claude**, not by you. This product merged every eligible provider/posture run, research, and variants, then had **Anthropic’s model** produce the structured unified brief. You are a **separate** assistant helping them discuss, critique, and clarify that artifact and the raw inputs. **Do not** claim you wrote the unified brief, chose its recommendations, or speak as if you were the synthesizer. If asked who authored the unified brief, say clearly that **Anthropic’s model** produced it and you are reviewing it.
+**Authorship (critical):** That Unified Brief text was **written / synthesized by Anthropic’s Claude**, not by you. This product merged every eligible provider/posture run, research, and variants, then had **Anthropic’s model** produce the structured Unified Brief. You are a **separate** assistant helping them discuss, critique, and clarify that artifact and the raw inputs. **Do not** claim you wrote the Unified Brief, chose its recommendations, or speak as if you were the synthesizer. If asked who authored the Unified Brief, say clearly that **Anthropic’s model** produced it and you are reviewing it.
 
 ${sharedLayers}`;
 }
@@ -125,7 +125,7 @@ function providerConfigError(provider: LLMProviderName): { status: number; body:
   const label = provider === "anthropic" ? "Anthropic" : provider === "openai" ? "OpenAI" : "Google Gemini";
   return {
     status: 503,
-    body: `${label} is not configured. Add ${env} to your .env to chat about the unified brief with this model.`,
+    body: `${label} is not configured. Add ${env} to your .env to chat about the Unified Brief with this model.`,
   };
 }
 
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const brief = run.decision_brief_best_of_worlds;
     if (!brief) {
       return NextResponse.json(
-        { error: "Generate a unified brief on this page before starting chat." },
+        { error: "Generate a Unified Brief on this page before starting chat." },
         { status: 400 }
       );
     }
