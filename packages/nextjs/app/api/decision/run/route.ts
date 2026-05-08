@@ -26,6 +26,7 @@ import { BRIEF_PROFILE_IS_DELETE } from "@/lib/brief-profile";
 import { runDecisionTitle, runFreeformCardTitle } from "@/lenses/decision-title";
 import { runFreeformAnalysis } from "@/lenses/freeform";
 import { getRun, getRunsByDecisionId, insertRun, replaceRun, deleteRun } from "@/lib/db/runs";
+import { runForAllProviders } from "@/lib/run-for-all-providers";
 
 // ============================================
 // Request Types
@@ -288,46 +289,6 @@ async function finishLensesPhase(
     decision_title: decision_title?.trim() || undefined,
     decision_brief: mergedBrief,
   };
-}
-
-// ============================================
-// "All providers" helper
-// ============================================
-
-const ALL_PROVIDERS: LLMProviderName[] = ["openai", "anthropic", "gemini"];
-
-interface FailedProvider {
-  provider: LLMProviderName;
-  message: string;
-}
-
-/**
- * Run a builder across all providers in parallel and tolerate partial failure.
- * Previous behavior used `Promise.all`, which rejected on the first failure
- * even when other providers had already persisted runs to the DB — leaving
- * the user with an error and no way to find the runs that did succeed.
- *
- * Now we use `Promise.allSettled` and return both: the runs that succeeded
- * and a `failed_providers` array. The caller decides what to do when every
- * provider fails (typically: surface a 500 error).
- */
-async function runForAllProviders<T>(
-  build: (p: LLMProviderName) => Promise<T>
-): Promise<{ runs: T[]; failed_providers: FailedProvider[] }> {
-  const settled = await Promise.allSettled(ALL_PROVIDERS.map((p) => build(p)));
-  const runs: T[] = [];
-  const failed_providers: FailedProvider[] = [];
-  settled.forEach((res, i) => {
-    const provider = ALL_PROVIDERS[i];
-    if (res.status === "fulfilled") {
-      runs.push(res.value);
-    } else {
-      const message = res.reason instanceof Error ? res.reason.message : String(res.reason);
-      console.error(`[Run] Provider ${provider} failed:`, message);
-      failed_providers.push({ provider, message });
-    }
-  });
-  return { runs, failed_providers };
 }
 
 // ============================================
